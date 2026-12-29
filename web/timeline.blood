@@ -122,6 +122,7 @@ priv fn Scene.side_cues(s: Scene, side: u64) -> Vec<Cue> {
 pub fn Scene.cues(s: Scene) -> Vec<Cue> {
     let cues = s.side_cues(0)
     for cue in s.side_cues(1) { cues.push(cue) }
+    if !s.is_quiet() { cues.push(Cue { at: REVEAL_SECONDS, sound: .Count, fighter: 0 }) }
     if s.is_clash() { cues.push(Cue { at: CLASH_AT, sound: .Clash, fighter: 0 }) }
     for side in 0u64..2 {
         if s.hp_after[side] <= 0.0 { cues.push(Cue { at: IMPACT_AT + 0.25, sound: .Knockout, fighter: s.fighters[side] }) }

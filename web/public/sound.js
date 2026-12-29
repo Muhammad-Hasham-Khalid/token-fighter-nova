@@ -5,6 +5,16 @@ import { CLIPS } from "./sound-map.js";
 
 const FIGHTER_STEP = 32;
 const SEMITONE = 2 ** (1 / 12);
+/** Menus, counters and the tunes of the fighters all start from this note, G4. */
+const KEY_NOTE = 392;
+/** The token counters climb this long. It fits RACE_SECONDS in web/timeline.blood. */
+const COUNT_SECONDS = 1.65;
+const COUNT_TICKS = 26;
+const COUNT_NOTES = 15;
+/** The steps of the scale that the counter climbs, in semitones. */
+const COUNT_SCALE = [0, 2, 4, 7, 9];
+/** One note for each energy that Nothing gives. See REST_ENERGY in engine/match.blood. */
+const REST_NOTES = [0, 2, 4, 7, 9, 12];
 const MASTER_LEVEL = 0.6;
 const MIN_GAIN = 0.0001;
 const NOISE_BUFFER_SECONDS = 1.5;
@@ -139,24 +149,30 @@ function speak(state, voice, { drop = 0, volume = 0.3 } = {}) {
 function playMotif(state, fighter, step, volume) {
   fighter.motif.forEach((semitones, index) => {
     const isLast = index === fighter.motif.length - 1;
-    const frequency = 392 * SEMITONE ** semitones;
+    const frequency = KEY_NOTE * SEMITONE ** semitones;
     playTone(state, { waveform: fighter.voice.waveform, delay: index * step, frequency, duration: isLast ? 0.9 : step * 1.3, attack: 0.008, filterType: "lowpass", filterFrequency: 2600, volume });
     playTone(state, { waveform: "triangle", delay: index * step, frequency: frequency / 2, duration: isLast ? 0.9 : step * 1.3, attack: 0.008, volume: volume * 0.8 });
   });
 }
 
+/** A short note like an old game console makes it: a square wave with its sharpest edge taken off. */
+function playBlip(state, semitones, options) {
+  const frequency = KEY_NOTE * SEMITONE ** semitones;
+  playTone(state, { waveform: "square", frequency, filterType: "lowpass", filterFrequency: 3600, ...options });
+}
+
 function playCursor(state) {
-  playTone(state, { waveform: "triangle", frequency: 920, endFrequency: 640, duration: 0.04, volume: 0.14, detuneCents: 18 });
+  playBlip(state, 12, { duration: 0.045, volume: 0.17 });
 }
 
 function playConfirm(state) {
-  playTone(state, { waveform: "triangle", frequency: 523, endFrequency: 560, duration: 0.07, volume: 0.16 });
-  playTone(state, { waveform: "triangle", frequency: 784, endFrequency: 820, delay: 0.06, duration: 0.13, volume: 0.2 });
+  playBlip(state, 7, { duration: 0.06, volume: 0.13 });
+  playBlip(state, 12, { delay: 0.06, duration: 0.16, volume: 0.15 });
 }
 
 function playLock(state) {
   playNoise(state, { duration: 0.025, filterType: "bandpass", filterFrequency: 2600, filterQ: 3, volume: 0.4 });
-  playTone(state, { waveform: "triangle", frequency: 1180, endFrequency: 1160, delay: 0.015, duration: 0.09, volume: 0.28, detuneCents: 10 });
+  playBlip(state, 19, { delay: 0.015, duration: 0.08, volume: 0.16 });
 }
 
 function playPow(state) {
@@ -194,11 +210,9 @@ function playLose(state) {
 }
 
 function playLevelUp(state) {
-  const frequencies = [523, 659, 784, 988, 1047, 1319];
-  for (let index = 0; index < frequencies.length; index += 1) {
-    const duration = index === frequencies.length - 1 ? 0.5 : 0.16;
-    playTone(state, { waveform: "triangle", delay: index * 0.09, frequency: frequencies[index], duration, volume: 0.18 });
-  }
+  [0, 4, 7, 12, 16, 19].forEach((semitones, index, notes) => {
+    playBlip(state, semitones, { delay: index * 0.09, duration: index === notes.length - 1 ? 0.5 : 0.12, volume: 0.14 });
+  });
 }
 
 function playDenied(state) {
@@ -207,12 +221,22 @@ function playDenied(state) {
 }
 
 function playClock(state) {
-  playTone(state, { waveform: "triangle", frequency: 880, endFrequency: 820, duration: 0.08, volume: 0.18 });
-  playTone(state, { waveform: "sine", frequency: 1760, duration: 0.06, volume: 0.1 });
+  playBlip(state, 12, { duration: 0.06, volume: 0.14 });
 }
 
+/** Four prompts arrive on the screen. */
 function playDeal(state) {
-  playLayers(state, [0, 0.08, 0.16, 0.24].map((delay, index) => ({ clip: "paper_02", rate: 2 + index * 0.15, volume: 0.22, delay })));
+  [0, 4, 7, 12].forEach((semitones, index) => playBlip(state, semitones, { delay: index * 0.08, duration: 0.05, volume: 0.09 }));
+  playClip(state, { clip: "paper_02", rate: 2.2, volume: 0.14 });
+}
+
+/** The token counters: ticks that climb the scale and get faster, like the score at the end of a level. */
+function playCount(state) {
+  for (let tick = 0; tick < COUNT_TICKS; tick += 1) {
+    const note = Math.floor((tick * COUNT_NOTES) / COUNT_TICKS);
+    const semitones = COUNT_SCALE[note % COUNT_SCALE.length] + 12 * Math.floor(note / COUNT_SCALE.length) - 24;
+    playBlip(state, semitones, { delay: COUNT_SECONDS * (tick / COUNT_TICKS) ** 0.75, duration: 0.045, volume: 0.17 });
+  }
 }
 
 function playClash(state) {
@@ -228,9 +252,9 @@ function playGlitch(state) {
   }
 }
 
+/** The energy bar fills, one note for each new part. */
 function playRest(state) {
-  playNoise(state, { duration: 0.7, attack: 0.3, filterType: "lowpass", filterFrequency: 500, endFilterFrequency: 200, volume: 0.35 });
-  playTone(state, { waveform: "sine", delay: 0.6, frequency: 330, endFrequency: 660, duration: 0.35, attack: 0.05, volume: 0.2 });
+  REST_NOTES.forEach((semitones, index) => playBlip(state, semitones - 12, { delay: index * 0.09, duration: 0.09, volume: 0.13 }));
 }
 
 function playOverclock(state, fighter) {
@@ -246,7 +270,7 @@ function playKnockout(state, fighter) {
 
 const SOUNDS = Object.freeze([
   playCursor, playConfirm, playDeal, playLock, playDenied, playClock, playPow, playBam, playKaboom,
-  playClash, playBlock, playGlitch, playCutOff, playLose, playLevelUp, playRest,
+  playClash, playBlock, playGlitch, playCutOff, playLose, playLevelUp, playRest, playCount,
   (state, fighter) => speak(state, fighter.voice),
   (state, fighter) => playLayers(state, fighter.charge),
   (state, fighter) => playLayers(state, fighter.throw),

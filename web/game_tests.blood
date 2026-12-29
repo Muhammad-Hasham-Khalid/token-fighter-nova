@@ -377,3 +377,13 @@ test "the full screen is asked for once for each press" {
     g.press(key('Z'))
     assert g.take_full_screen_request() && !g.take_full_screen_request()
 }
+
+priv fn count_cues(picks: [engine.Pick; 2]) -> u64 {
+    [cue for cue in scene_of(1, [0, 1], picks).cues() if cue.sound == .Count].len()
+}
+
+test "the token counter is heard once in a round with a prompt, and never without one" {
+    assert count_cues([.Slot(0), .Slot(1)]) == 1
+    assert count_cues([.Guard, .Slot(1)]) == 1
+    assert count_cues([.Guard, .Nothing]) == 0
+}

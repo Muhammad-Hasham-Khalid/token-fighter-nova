@@ -25,11 +25,32 @@ LOUDEST_PART_SECONDS = 0.1
 # Every clip gets the same loudness, so the volumes in fighter-sounds.js mean the same for all.
 TARGET_LEVEL = 0.22
 PEAK = 0.95
+# The arcade finish. Real recordings do not fit pixel art, so every clip is played through the coarse
+# steps of an old game console, and a part of the clean clip stays so it is still easy to recognise.
+CONSOLE_STEP = 3
+CONSOLE_LEVELS = 24
+CONSOLE_CURVE = 60
+CONSOLE_CUT_HZ = 6500
+CONSOLE_SHARE = 0.65
+
+
+def decode(path, *filters):
+    command = ["ffmpeg", "-v", "error", "-i", path, *filters, "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"]
+    return numpy.frombuffer(subprocess.run(command, check=True, capture_output=True).stdout, numpy.float32).copy()
+
+
+def arcade_finish(clean, soft):
+    """Holds each third sample and rounds it. The curve gives quiet parts finer steps than loud ones."""
+    peak = numpy.abs(soft).max()
+    held = numpy.repeat(soft[::CONSOLE_STEP], CONSOLE_STEP)[: len(clean)] / peak
+    curved = numpy.sign(held) * numpy.log1p(CONSOLE_CURVE * numpy.abs(held)) / numpy.log1p(CONSOLE_CURVE)
+    stepped = numpy.round(curved * CONSOLE_LEVELS) / CONSOLE_LEVELS
+    console = numpy.sign(stepped) * numpy.expm1(numpy.abs(stepped) * numpy.log1p(CONSOLE_CURVE)) / CONSOLE_CURVE
+    return CONSOLE_SHARE * console * peak + (1 - CONSOLE_SHARE) * clean
 
 
 def read_clip(path):
-    command = ["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", str(RATE), "-f", "f32le", "-"]
-    clip = numpy.frombuffer(subprocess.run(command, check=True, capture_output=True).stdout, numpy.float32).copy()
+    clip = arcade_finish(decode(path), decode(path, "-af", f"lowpass=f={CONSOLE_CUT_HZ}"))
     start = int(numpy.argmax(numpy.abs(clip) > SILENCE * numpy.abs(clip).max()))
     clip = clip[start : start + int(LONGEST_SECONDS * RATE)]
     fade = min(int(FADE_SECONDS * RATE), len(clip))

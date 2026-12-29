@@ -95,13 +95,13 @@ export const FIGHTER_SOUNDS = Object.freeze([
     bigHit: [clip("bookPlace1", 0.9, 0.7), clip("slam_02", 0.7, 0.9, 0.02), clip("paper_02", 0.4, 0.8, 0.2)],
     motif: [0, 2, 4, 7, 9],
   },
-  { // Magnum Opie, the king: brass, coins and a pause for thought.
+  { // Magnum Opie, the king: brass, bells and a golden sword from above.
     voice: { waveform: "sawtooth", pitch: 130, syllables: [0, 4, 2, 0], length: 0.15, gap: 0.19 },
     charge: [tone("sawtooth", 98, 196, 1.75, 0.12, 0, { ...rise, filterType: "lowpass", filterFrequency: 900 }), tone("sawtooth", 147, 294, 1.75, 0.1, 0, { ...rise, filterType: "lowpass", filterFrequency: 900 })],
-    throw: [clip("item_coins_02", 0.6, 1.2)],
-    bigThrow: [clip("gong_02", 0.5, 1.6), clip("chain_01", 0.4, 0.8)],
+    throw: [clip("bell_01", 0.45, 1.5), clip("blade_03", 0.45, 1.1, 0.04)],
+    bigThrow: [clip("gong_02", 0.5, 1.6), clip("blade_03", 0.6, 0.7, 0.05)],
     hit: [clip("metal_hit_04", 0.6, 1.0)],
-    bigHit: [clip("metal_slam_01", 0.8, 0.7), clip("gong_01", 0.6, 0.8), clip("item_coins_04", 0.35, 1, 0.15)],
+    bigHit: [clip("metal_slam_01", 0.8, 0.7), clip("gong_01", 0.6, 0.8), clip("bell_03", 0.4, 1, 0.15)],
     motif: [0, 0, 7, 4, 12],
   },
   { // Astronaut Astro: a rocket, and a voice over the radio.

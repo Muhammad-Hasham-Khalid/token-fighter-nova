@@ -4,7 +4,7 @@ namespace web
 /// From Talk on, every fighter has its own version.
 @derive(Copy, Eq, Show)
 pub enum Sound {
-    Cursor, Confirm, Deal, Lock, Denied, Clock, Pow, Bam, Kaboom, Clash, Block, Glitch, CutOff, Lose, LevelUp, Rest
+    Cursor, Confirm, Deal, Lock, Denied, Clock, Pow, Bam, Kaboom, Clash, Block, Glitch, CutOff, Lose, LevelUp, Rest, Count
     Talk, Charge, Throw, BigThrow, Hit, BigHit, Overclock, Knockout, Win
 }
 
@@ -28,15 +28,16 @@ priv fn Sound.number(s: Sound) -> u32 {
         .Lose => 13
         .LevelUp => 14
         .Rest => 15
-        .Talk => 16
-        .Charge => 17
-        .Throw => 18
-        .BigThrow => 19
-        .Hit => 20
-        .BigHit => 21
-        .Overclock => 22
-        .Knockout => 23
-        .Win => 24
+        .Count => 16
+        .Talk => 17
+        .Charge => 18
+        .Throw => 19
+        .BigThrow => 20
+        .Hit => 21
+        .BigHit => 22
+        .Overclock => 23
+        .Knockout => 24
+        .Win => 25
     }
 }
 
