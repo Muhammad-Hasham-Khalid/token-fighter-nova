@@ -2,7 +2,7 @@
 .scratch/
 .toolchain/
 .wrangler/
-dist/
+dist-real/
 engine/generated/
 graft/
 # Real model names are for private builds only. Do not publish them.

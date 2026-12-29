@@ -48,17 +48,23 @@ So "a 12,000-word story" is always about 12,000 words, and "explain" depends on 
 | `scripts/setup.sh` | Installs the pinned Blood compiler in `.toolchain/`. Run it once. |
 | `scripts/test.sh` | Type check, lint and all tests |
 | `python3 scripts/balance.py [matches]` | Plays every pair of fighters and reports win rates. `--tune` adjusts health. |
-| `scripts/build.sh` | Builds the site into `dist/` |
+| `scripts/build.sh` | Builds the site into `dist/`. Commit the result. |
 | `uv run -q tools/bake_art.py` | Packs `art/` into `web/public/atlas.png`. Needed only when the art changes. |
 | `uv run -q tools/bake_sounds.py` | Packs `art/sounds/` and `art/ambience/` into the two mp3 files in `web/public/`. Needs `ffmpeg`, and only when the sounds change. |
 | `npx wrangler dev` | Serves `dist/` on this computer |
-| `npx wrangler deploy` | Puts `dist/` online. Build first. |
+| `npx wrangler deploy` | Puts `dist/` online from this computer |
 
 The build needs LLVM's `wasm-ld`. It finds the one from a Rust toolchain, or use `brew install lld`.
 
-`NAME_MODE=real scripts/build.sh` swaps in real model names. It is for private builds only, so do
-not deploy it. It needs `engine/data/real-names.json`, which git ignores: one JSON object with
+`NAME_MODE=real scripts/build.sh` puts a site with real model names in `dist-real/`. It is for private
+use only, so git ignores that folder. See it with `npx wrangler dev --assets dist-real`. It needs `engine/data/real-names.json`, which git ignores: one JSON object with
 each `stageName` as a key and the real name as its value.
+
+## Putting it online
+
+`dist/` is in git because the build machine of Cloudflare has no Clang and no `wasm-ld`. Connect the
+repository to a Worker named `token-fighter-nova`, leave the build command empty and keep the deploy command
+`npx wrangler deploy`. From then on each push to `main` goes live.
 
 ## Where things are
 

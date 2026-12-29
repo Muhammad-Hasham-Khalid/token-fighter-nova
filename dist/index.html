@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1b1726" />
+    <meta name="description" content="A pixel fighting game where the prompt that makes more tokens wins." />
+    <title>Token Fighter Nova</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="preload" href="nova.wasm" as="fetch" type="application/wasm" crossorigin />
+    <link rel="preload" href="atlas.png" as="fetch" type="image/png" crossorigin />
+    <link rel="preload" href="BarlowSemiCondensed-SemiBold.ttf" as="font" type="font/ttf" crossorigin />
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <canvas id="screen" width="960" height="540" role="img" aria-label="Token Fighter Nova game screen"></canvas>
+    <p id="problem" role="alert" hidden></p>
+    <noscript>Token Fighter Nova needs JavaScript and WebAssembly.</noscript>
+  </body>
+</html>
