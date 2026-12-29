@@ -1,12 +1,13 @@
 /// The match itself. The same seed and the same picks always give the same match.
 namespace engine
 
-pub const START_ENERGY: u64 = 8
+pub const START_ENERGY: u64 = 6
 pub const ROUND_ENERGY: u64 = 1
-pub const REST_ENERGY: u64 = 6
-pub const LAST_ROUND: u64 = 15
-const ROLL_MIN: f64 = 0.85
-const ROLL_SPAN: f64 = 0.3
+pub const REST_ENERGY: u64 = 5
+/// The prompts in a queue at the start. One more drops each round while there is room.
+pub const START_PROMPTS: u64 = 5
+/// A match ends with a knockout. This only stops two players who never attack.
+pub const LAST_ROUND: u64 = 60
 const DICE_STREAM: u64 = 2
 const OPEN_SOURCE_ENERGY: u64 = 2
 const MIGHTY_REST_ENERGY: u64 = 2
@@ -20,7 +21,11 @@ pub struct Side {
     pub fighter: u64
     pub hp: f64
     pub energy: u64
-    pub hand: [Prompt; 4]
+    /// The first `queued` places hold prompts. Place 0 is the lowest and oldest one.
+    pub queue: [Prompt; 6]
+    pub queued: u64
+    /// How many prompts have dropped so far.
+    pub drawn: u64
     pub total_tokens: f64
 }
 
@@ -39,10 +44,12 @@ pub struct Strike {
     pub prompt: Prompt
     pub is_overclocked: bool
     pub tokens: f64
-    /// The energy that the tokens burned.
+    /// The part of the tokens that went into thinking.
+    pub thinking_tokens: f64
     pub cost: u64
-    /// The energy ran out before the answer was done.
-    pub is_cut_off: bool
+    pub is_thinking: bool
+    /// The place in the queue that the prompt came from.
+    pub slot: u64
     pub is_right: bool
     pub damage: f64
 }
@@ -54,8 +61,18 @@ pub struct RoundReport {
     pub hp_before: [f64; 2]
 }
 
-priv fn Match.deal(mut m: Match) {
-    for side in 0..2 { m.sides[side].hand = hand_at(m.seed, side, m.round) }
+/// Drops the next prompt on top of the queue. A full queue gets none.
+priv fn Side.drop_prompt(mut s: Side, seed: u64, side: u64) {
+    if s.queued >= QUEUE_SIZE { return }
+    s.queue[s.queued] = prompt_at(seed, side, s.drawn)
+    s.queued += 1
+    s.drawn += 1
+}
+
+/// Takes a prompt out. The ones above it fall down one place.
+priv fn Side.take_prompt(mut s: Side, slot: u64) {
+    for place in slot..(s.queued - 1) { s.queue[place] = s.queue[place + 1] }
+    s.queued -= 1
 }
 
 pub fn Match.new(seed: u64, fighters: [u64; 2]) -> Match {
@@ -63,52 +80,79 @@ pub fn Match.new(seed: u64, fighters: [u64; 2]) -> Match {
         seed, round: 1, outcome: .Playing,
         sides: [Side.new(fighters[0]), Side.new(fighters[1])],
     }
-    m.deal()
+    for side in 0..2 { for _ in 0..START_PROMPTS { m.sides[side].drop_prompt(seed, side) } }
     m
 }
 
 pub fn Side.new(id: u64) -> Side {
     let none = Prompt { template: 0, variant: 0, thing: 0 }
-    Side { fighter: id, hp: fighter(id).hp, energy: START_ENERGY, hand: [none, none, none, none], total_tokens: 0.0 }
+    Side {
+        fighter: id, hp: fighter(id).hp, energy: START_ENERGY, queue: [none, none, none, none, none, none], queued: 0, drawn: 0,
+        total_tokens: 0.0,
+    }
 }
 
-pub fn is_overclocked_at(hp: f64) -> bool { hp > 0.0 && hp <= OVERCLOCK_HP }
+pub fn Side.is_overclocked(s: Side) -> bool { s.hp > 0.0 && s.hp_share() <= OVERCLOCK_SHARE }
 
-pub fn Side.is_overclocked(s: Side) -> bool { is_overclocked_at(s.hp) }
+/// The energy for the prompt in `slot`.
+pub fn Side.cost_of(s: Side, slot: u64, is_thinking: bool) -> u64 {
+    let me = fighter(s.fighter)
+    let price = me.energy_for(s.queue[slot].card())
+    if is_thinking { price + me.think_cost(s.is_overclocked()) } else { price }
+}
 
-/// Any prompt can be tried with a little energy. A long answer is then cut off.
+pub fn Side.can_think(s: Side) -> bool { s.energy >= THINK_AT }
+
+/// A prompt needs its energy, all of it.
 pub fn Side.can_pick(s: Side, pick: Pick) -> bool {
     match pick {
-        .Slot(slot) => slot < HAND_SIZE && s.energy > 0
+        .Slot(slot) => slot < s.queued && s.cost_of(slot, false) <= s.energy
+        .Think(slot) => slot < s.queued && s.can_think() && s.cost_of(slot, true) <= s.energy
         _ => true
     }
 }
 
 pub fn Side.hp_share(s: Side) -> f64 { s.hp / fighter(s.fighter).hp }
 
-/// The attack when the whole answer would be `wanted` tokens long. Too little energy cuts it off.
-pub fn Side.attack(s: Side, kind: Kind, wanted: f64) -> Attack {
-    let me = fighter(s.fighter)
-    let is_cut_off = kind == .Prompt && me.energy_for(wanted) > s.energy
-    let tokens = if is_cut_off { std.f64.min(wanted, me.tokens_within(s.energy)) } else { wanted }
-    Attack { fighter: me, kind, tokens, is_right: true, is_cut_off, is_overclocked: s.is_overclocked() }
+/// Health or damage in thousands of tokens of the context window.
+pub fn Fighter.in_context(f: Fighter, hp: f64) -> f64 { f.context * hp / f.hp }
+
+priv fn Side.mode_of(s: Side, pick: Pick) -> Mode {
+    Mode { is_thinking: pick is .Think(_), is_overclocked: s.is_overclocked() }
 }
 
-/// The energy that an attack burns.
-pub fn Side.cost_of(s: Side, a: Attack) -> u64 {
-    if a.kind != .Prompt { return 0 }
-    if a.is_cut_off { s.energy } else { a.fighter.energy_for(a.tokens) }
+/// The tokens that this fighter is expected to make with a pick.
+pub fn Side.estimate(s: Side, pick: Pick) -> Tokens {
+    let .Some(slot) = pick.slot() else { return Tokens { answer: 0.0, thinking: 0.0 } }
+    fighter(s.fighter).estimate(s.queue[slot].card(), s.mode_of(pick))
 }
+
+/// A right answer of so many tokens.
+pub fn Side.attack(s: Side, pick: Pick, tokens: f64) -> Attack {
+    let is_thinking = pick is .Think(_)
+    Attack { fighter: fighter(s.fighter), kind: pick.kind(), tokens, is_right: true, is_thinking, is_overclocked: s.is_overclocked() }
+}
+
+/// How often the answer to a pick is right.
+pub fn Side.chance_right(s: Side, pick: Pick) -> f64 {
+    let .Some(slot) = pick.slot() else { return 1.0 }
+    let me = fighter(s.fighter)
+    if s.is_overclocked() && me.skill == .Masterwork { return 1.0 }
+    me.chance_right(s.queue[slot].card().is_hard, s.mode_of(pick))
+}
+
+/// One side of a round after the dice, with where its tokens went.
+@derive(Copy)
+struct Throw { tokens: Tokens, attack: Attack }
 
 /// The dice are thrown for both sides every time, also without a prompt, to keep the stream in step.
-priv fn throw_dice(mut rng: std.rand.Rng, s: Side, pick: Pick) -> Attack {
-    let roll = ROLL_MIN + ROLL_SPAN * unit(mut rng)
+priv fn throw_dice(mut rng: std.rand.Rng, s: Side, pick: Pick) -> Throw {
+    let answer_roll = 2.0 * unit(mut rng) - 1.0
+    let thinking_roll = 2.0 * unit(mut rng) - 1.0
     let luck = unit(mut rng)
-    let .Slot(slot) = pick else { return s.attack(pick.kind(), 0.0) }
-    let me = fighter(s.fighter)
-    let card = s.hand[slot].card()
-    let attack = s.attack(.Prompt, me.tokens(card, roll, s.is_overclocked()))
-    Attack { is_right: attack.uses(.Masterwork) || luck < me.chance_right(card.is_hard), ..attack }
+    let freedom = s.queue[pick.slot() ?? 0].card().freedom
+    let tokens = s.estimate(pick).rolled(freedom, answer_roll, thinking_roll)
+    Throw { tokens, attack: Attack { is_right: luck < s.chance_right(pick), ..s.attack(pick, tokens.total()) } }
 }
 
 /// Energy that a side gets at the end of a round, before the maximum.
@@ -145,14 +189,14 @@ pub fn Match.resolve(mut m: Match, wanted: [Pick; 2]) -> RoundReport {
     let a = throw_dice(mut rng, m.sides[0], picks[0])
     let b = throw_dice(mut rng, m.sides[1], picks[1])
     let report = RoundReport {
-        strikes: [strike_of(m.sides[0], picks[0], a, b), strike_of(m.sides[1], picks[1], b, a)],
+        strikes: [strike_of(m.sides[0], picks[0], a, b.attack), strike_of(m.sides[1], picks[1], b, a.attack)],
         hp_before: [m.sides[0].hp, m.sides[1].hp],
     }
     for side in 0..2 { m.settle(side, report.strikes[side], report.strikes[1 - side].damage) }
     m.outcome = m.judge()
     if m.outcome == .Playing {
         m.round += 1
-        m.deal()
+        for side in 0..2 { m.sides[side].drop_prompt(m.seed, side) }
     }
     report
 }
@@ -165,12 +209,16 @@ priv fn Match.settle(mut m: Match, side: u64, strike: Strike, taken: f64) {
     m.sides[side].hp = std.f64.max(0.0, state.hp - taken)
     m.sides[side].energy = std.num.min(state.energy - strike.cost + income, MAX_ENERGY)
     m.sides[side].total_tokens += strike.tokens
+    if strike.kind == .Prompt { m.sides[side].take_prompt(strike.slot) }
 }
 
-priv fn strike_of(s: Side, pick: Pick, me: Attack, foe: Attack) -> Strike {
-    let prompt = if pick is .Slot(slot) { s.hand[slot] } else { s.hand[0] }
+priv fn strike_of(s: Side, pick: Pick, mine: Throw, foe: Attack) -> Strike {
+    let me = mine.attack
+    let slot = pick.slot() ?? 0
     Strike {
-        kind: me.kind, prompt, is_overclocked: me.is_overclocked, tokens: me.tokens, cost: s.cost_of(me),
-        is_cut_off: me.is_cut_off, is_right: me.is_right, damage: damage(me, foe),
+        kind: me.kind, prompt: s.queue[slot], is_overclocked: me.is_overclocked, tokens: me.tokens,
+        thinking_tokens: mine.tokens.thinking,
+        cost: if me.kind == .Prompt { s.cost_of(slot, me.is_thinking) } else { 0 },
+        is_thinking: me.is_thinking, slot, is_right: me.is_right, damage: damage(me, foe),
     }
 }

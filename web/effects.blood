@@ -1,35 +1,46 @@
-/// Comic effects: words, stars, bubbles and shields.
+/// Effects in the style of the sprites: flat colors in square blocks as large as a sprite pixel.
 namespace web
 
-pub const FIGHTER_X: [i64; 2] = [262, 698]
-const HIT_Y: i64 = 190
-const EVENT_Y: i64 = 92
-const WORD_WIDTH: i64 = 330
-const BUBBLE_WIDTH: i64 = 300
+/// How high above the floor a hit lands.
+const HIT_HEIGHT: i64 = 84
+pub const HIT_Y: i64 = FLOOR_Y - HIT_HEIGHT
+const WORD_Y: i64 = 262
+const EVENT_Y: i64 = 212
+const WORD_WIDTH: i64 = 250
+const BUBBLE_WIDTH: i64 = 236
 const SHAKE_SECONDS: f64 = 0.35
+const SHARD_SECONDS: f64 = 0.55
+const ARROW_SECONDS: f64 = 0.14
+const ARROW_SCALE: i64 = 4
+const GROUND: f64 = 1200.0
 
 /// A speech bubble with its tail at `x`, above the fighter.
 pub fn draw_bubble(mut c: Canvas, x: i64, bottom: i64, text: str) {
-    let lines = Font.Body.wrap(text, BUBBLE_WIDTH)
+    let lines = Font.Small.wrap(text, BUBBLE_WIDTH)
     let width: i64 = 0
-    for line in lines { width = std.num.max(width, Font.Body.width(line)) }
-    let height = lines.len().to_i64() * 23 + 14
-    let left = std.num.clamp(x - width / 2 - 14, 8, WIDTH - width - 36)
+    for line in lines { width = std.num.max(width, Font.Small.width(line)) }
+    let height = lines.len().to_i64() * 20 + 12
+    let left = std.num.clamp(x - width / 2 - 12, 8, WIDTH - width - 32)
     let top = bottom - height
-    c.panel(Region { x: left, y: top, width: width + 28, height }, WHITE, PAPER, INK)
-    for step in 0i64..12 {
-        c.rect(x - 10 + step / 2, bottom - 2 + step, 14 - step, 1, INK)
-        if step < 9 { c.rect(x - 8 + step / 2, bottom - 2 + step, 10 - step, 1, PAPER) }
+    c.panel(Region { x: left, y: top, width: width + 24, height }, WHITE, PAPER, INK)
+    for step in 0i64..10 {
+        c.rect(x - 9 + step / 2, bottom - 2 + step, 12 - step, 1, INK)
+        if step < 8 { c.rect(x - 7 + step / 2, bottom - 2 + step, 8 - step, 1, PAPER) }
     }
-    for i in 0..lines.len() { c.text(.Body, left + 14, top + 4 + i.to_i64() * 23, lines[i], INK) }
+    for i in 0..lines.len() { c.text(.Small, left + 12, top + 4 + i.to_i64() * 20, lines[i], INK) }
 }
 
-/// The shield of a guard. `strength` goes from 0 to 1.
+/// The shield of a guard: an arc of blocks in front of the fighter. `strength` goes from 0 to 1.
 pub fn draw_shield(mut c: Canvas, x: i64, facing: i64, strength: f64) {
-    let center = x + 40 * facing
-    let opacity = strength * 150.0
-    c.ellipse(center, FLOOR_Y - 74, 34, 86, WHITE, (opacity * 0.6).to_u32())
-    c.ellipse(center, FLOOR_Y - 74, 30, 82, GUARD, opacity.to_u32())
+    let block: i64 = 6
+    for row in -13i64..=13 {
+        let share = row.to_f64() / 14.0
+        let bulge = (std.f64.sqrt(1.0 - share * share) * 34.0 / block.to_f64()).to_i64() * block
+        let left = x + (44 + bulge) * facing
+        let y = HIT_Y + row * block
+        c.shade(left - block, y, block * 2, block, GUARD, amount(strength))
+        c.shade(left + (if facing > 0 { block / 2 } else { -block }), y, block / 2, block, WHITE, amount(strength * 0.9))
+    }
 }
 
 /// A fighter that does nothing dozes and gets its energy back.
@@ -37,54 +48,63 @@ pub fn draw_rest(mut c: Canvas, x: i64, clock: f64) {
     for i in 0u64..3 {
         let phase = std.f64.fract(clock * 0.5 + i.to_f64() / 3.0)
         let rise = (phase * 60.0).to_i64()
-        c.shout(if phase > 0.5 { .Title } else { .Label }, x + 40 + rise / 2, HIT_Y - 20 - rise, "z", GOLD)
+        c.shout(if phase > 0.5 { .Title } else { .Label }, x + 36 + rise / 2, WORD_Y + 20 - rise, "z", GOLD)
     }
 }
 
-/// Question marks around a fighter that makes something up.
-pub fn draw_doubt(mut c: Canvas, x: i64, clock: f64) {
-    for i in 0u64..3 {
-        let angle = clock * 4.0 + i.to_f64() * 2.09
-        let y = HIT_Y - 30 + (std.f64.sin(angle) * 14.0).to_i64()
-        c.shout(.Title, x + (std.f64.cos(angle) * 62.0).to_i64(), y, "?", DANGER)
+/// While an answer grows, square sparks rise around the fighter. More tokens make more of them.
+pub fn draw_sparks(mut c: Canvas, x: i64, scale: i64, color: u32, tokens: f64, clock: f64) {
+    let count = std.f64.min(std.f64.sqrt(tokens) / 5.0, 34.0).to_u64() + 3
+    for i in 0..count {
+        let phase = std.f64.fract(clock * (0.8 + scatter(i) * 0.7) + scatter(i + 300))
+        let spread = (scatter(i + 600) - 0.5) * 150.0
+        let y = FLOOR_Y - 4 - (phase * 170.0).to_i64()
+        let left = x + (spread * (1.0 - phase * 0.4)).to_i64()
+        let tint = if i % 4 == 0 { WHITE } else { color }
+        c.shade(left / scale * scale, y / scale * scale, scale, scale * (1 + (i % 2).to_i64()), tint, amount(1.2 - phase))
     }
 }
 
-/// Two answers meet. The star has the color of the larger one.
-pub fn draw_clash(mut c: Canvas, x: i64, since: f64, color: u32) {
-    let radius = 60 + (since * 300.0).to_i64()
-    c.star(x, HAND_Y, radius + 8, 13.0, since * 2.0, INK)
-    c.star(x, HAND_Y, radius, 13.0, since * 2.0, color)
-    c.star(x, HAND_Y, radius * 2 / 3, 13.0, 0.5 - since * 2.0, WHITE)
+/// Blocks that fly off a target, away from who hit it, and bounce once on the floor.
+pub fn draw_shards(mut c: Canvas, x: i64, facing: i64, scale: i64, color: u32, damage: f64, since: f64) {
+    if since < 0.0 || since >= SHARD_SECONDS { return }
+    let count = 8 + (damage * 0.6).to_u64()
+    for i in 0..count {
+        let speed = 90.0 + scatter(i) * 380.0
+        let rise = -80.0 - scatter(i + 40) * 330.0
+        let left = x + (speed * since).to_i64() * (if i % 4 == 0 { -facing } else { facing })
+        let fall = HIT_Y.to_f64() + (scatter(i + 80) - 0.5) * 90.0 + rise * since + GROUND * since * since / 2.0
+        let y = std.f64.min(fall, (FLOOR_Y - scale).to_f64()).to_i64()
+        let size = if i % 3 == 0 { scale * 2 } else { scale }
+        if since < SHARD_SECONDS * (0.5 + scatter(i + 120) * 0.5) {
+            c.rect(left / scale * scale, y / scale * scale, size, size, if i % 3 == 1 { WHITE } else { color })
+        }
+    }
 }
 
-pub fn draw_event(mut c: Canvas, side: u64, word: str) { c.shout(.Title, FIGHTER_X[side], EVENT_Y, word, GOLD) }
-
-/// The word, the star and the number of a hit on the other side.
-pub fn draw_hit(mut c: Canvas, side: u64, fighter: u64, strike: engine.Strike, since_hit: f64) {
-    let x = FIGHTER_X[1 - side]
-    let grow = std.f64.clamp(since_hit / 0.08, 0.3, 1.0)
-    let word = hit_word(fighter, strike.tokens)
-    let font = fitting(word, WORD_WIDTH, if strike.damage >= BIG_HIT { .Huge } else { .Shout }, .Shout)
-    let radius = (font.height().to_f64() * 1.2 * grow).to_i64()
-    c.star(x, HIT_Y, radius + 7, 11.0, 0.2, INK)
-    c.star(x, HIT_Y, radius, 11.0, 0.2, if strike.is_right { signature_color(fighter) } else { FADED })
-    c.star(x, HIT_Y, radius * 2 / 3, 11.0, 0.7, DANGER)
-    c.shout(font, x, HIT_Y - font.height() / 2 - 4, word, WHITE)
-    c.shout(.Title, x, FLOOR_Y - 46, "-${std.f64.max(std.f64.round(strike.damage), 1.0).to_u64()}", GOLD)
+/// The arrow of the archer, just before it hits.
+pub fn draw_arrow(mut c: Canvas, from: i64, to: i64, facing: i64, since_hit: f64) {
+    if since_hit < -ARROW_SECONDS || since_hit >= 0.0 { return }
+    let tip = std.f64.lerp((from + 40 * facing).to_f64(), to.to_f64(), 1.0 + since_hit / ARROW_SECONDS).to_i64()
+    let width = ARROW[2] * ARROW_SCALE
+    let look = Look { is_flipped: facing < 0, ..Look.plain(ARROW_SCALE) }
+    c.picture(ARROW, if facing > 0 { tip - width } else { tip }, HIT_Y - 8, look)
 }
 
-/// The impact frame of a large hit: ink lines that point at the target.
-pub fn draw_impact_frame(mut c: Canvas, x: i64) {
-    c.rect(0, 0, WIDTH, TRAY_Y, PAPER)
-    c.star(x, HIT_Y, 720, 40.0, 0.0, INK)
-    c.star(x, HIT_Y, 170, 13.0, 0.0, PAPER)
+pub fn draw_event(mut c: Canvas, x: i64, word: str) { c.shout(.Label, x, EVENT_Y, word, GOLD) }
+
+/// The word of a hit and what it took from the context window, above the target.
+pub fn draw_hit(mut c: Canvas, x: i64, word: str, taken: str, color: u32, is_big: bool, since_hit: f64) {
+    let rise = (std.f64.min(since_hit / 0.12, 1.0) * 14.0).to_i64()
+    let font = fitting(word, WORD_WIDTH, if is_big { .Shout } else { .Title }, .Title)
+    c.shout(font, x, WORD_Y - font.height() / 2 - rise, word, color)
+    c.shout(.Label, x, WORD_Y + font.height() / 2 - rise - 4, taken, WHITE)
 }
 
 /// Pixels that the picture moves after a hit.
 pub fn shake_offset(damage: f64, since_hit: f64) -> (i64, i64) {
     if since_hit < 0.0 || since_hit >= SHAKE_SECONDS || damage <= 0.0 { return (0, 0) }
-    let size = if damage >= BIG_HIT { 16.0 } else if damage >= MEDIUM_HIT { 8.0 } else { 4.0 }
+    let size = if damage >= BIG_HIT { 14.0 } else if damage >= MEDIUM_HIT { 7.0 } else { 3.0 }
     let left = size * (1.0 - since_hit / SHAKE_SECONDS)
     let x = std.f64.round(std.f64.sin(since_hit * 95.0) * left).to_i64()
     let y = std.f64.round(std.f64.cos(since_hit * 71.0) * left / 2.0).to_i64()

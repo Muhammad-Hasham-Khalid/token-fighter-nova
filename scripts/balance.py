@@ -17,8 +17,8 @@ QUESTIONS = {
     "medium-easy": ("Medium against Easy", 0.60, 1),
     "hard-medium": ("Hard against Medium", 0.55, 1),
     "hard-easy": ("Hard against Easy", 0.60, 1),
-    "always-largest": ("Always the largest prompt against Hard", 0, 0.40),
-    "always-paid": ("Always the largest paid prompt against Hard", 0, 0.45),
+    "always-largest": ("Always the largest prompt against Hard", 0, 0.45),
+    "always-dearest": ("Always the dearest prompt against Hard", 0, 0.45),
     "always-guard": ("Always Guard against Hard", 0, 0.20),
     "reader-guesser": ("Reads each prompt well against a guess", 0.55, 1),
     "reader-misreader": ("Reads each prompt well against badly", 0.60, 1),
@@ -69,7 +69,7 @@ def tune(pool, matches):
 def report(pool, matches):
     fighters = json.loads(DATA.read_text())
     build()
-    wins, (rounds, *kinds, cut_offs) = play_pairs(pool, len(fighters), matches)
+    wins, (rounds, *kinds, thoughts) = play_pairs(pool, len(fighters), matches)
     shares = average_shares(wins)
     failures = 0
     print(f"{'Fighter':18}{'Health':>7}{'Wins':>7}   worst and best opponent")
@@ -81,7 +81,7 @@ def report(pool, matches):
         failures += not is_fair
         names = f"{fighters[worst]['stageName']} {low:.0%}, {fighters[best]['stageName']} {high:.0%}"
         print(f"{fighter['stageName']:18}{fighter['hp']:7}{share:7.1%}   {names}{'' if is_fair else '   NOT FAIR'}")
-    print(f"\nAverage match: {rounds:.1f} rounds. {cut_offs:.0%} of the prompts are cut off.")
+    print(f"\nAverage match: {rounds:.1f} rounds. {thoughts:.0%} of the prompts are sent in thinking mode.")
     for name, share in zip(("Prompt", "Guard", "Nothing"), kinds):
         is_used = share >= LEAST_USED
         failures += not is_used

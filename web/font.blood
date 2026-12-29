@@ -43,7 +43,15 @@ pub fn Font.width(f: Font, text: str) -> i64 {
     total
 }
 
+priv fn Font.is_for_reading(f: Font) -> bool { f == .Small || f == .Body || f == .Tiny }
+
 pub fn Canvas.text(mut c: Canvas, font: Font, x: i64, y: i64, text: str, color: u32) {
+    if c.has_sharp_text && font.is_for_reading() {
+        let index = font.index()
+        return c.write_sharp(move SharpText {
+            x, y: y + FONT_BASES[index], size: FONT_SIZES[index], width: font.width(text), color, words: text.clone(),
+        })
+    }
     let pen = x
     let look = Look { tint: color, tint_amount: FULL, ..Look.plain(1) }
     for code in text.chars() {

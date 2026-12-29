@@ -6,8 +6,8 @@ const BAR_HEIGHT: i64 = 22
 const ENERGY_STEP: i64 = 19
 const EDGE: i64 = 12
 
-/// Health above zero never shows as 0.
-pub fn hp_text(hp: f64) -> str { "${std.f64.ceil(hp).to_u64()}" }
+/// The free part of a context window in thousands of tokens. Above zero it never shows as 0.
+pub fn context_text(who: engine.Fighter, hp: f64) -> str { "${grouped(std.f64.ceil(who.in_context(hp)))}K" }
 
 /// `hp` can be higher than in `state` while a hit is still on its way.
 pub fn draw_status(mut c: Canvas, side: u64, state: engine.Side, hp: f64) {
@@ -18,14 +18,14 @@ pub fn draw_status(mut c: Canvas, side: u64, state: engine.Side, hp: f64) {
     c.panel(box, NIGHT, INK, INK)
     let fill = std.f64.ceil(BAR_WIDTH.to_f64() * std.f64.clamp(hp / who.hp, 0.0, 1.0)).to_i64()
     let left = if side == 0 { x } else { x + BAR_WIDTH - fill }
-    let is_low = hp <= engine.OVERCLOCK_HP
+    let is_low = hp <= engine.OVERCLOCK_SHARE * who.hp
     let color = if is_low { DANGER } else { GUARD }
     c.gradient(left, 34, fill, BAR_HEIGHT, mix(color, WHITE, 90), mix(color, INK, 70))
-    let mark = (BAR_WIDTH.to_f64() * engine.OVERCLOCK_HP / who.hp).to_i64()
+    let mark = (BAR_WIDTH.to_f64() * engine.OVERCLOCK_SHARE).to_i64()
     c.rect(if side == 0 { x + mark } else { x + BAR_WIDTH - mark }, 48, 2, 8, GLOW)
-    let label = "${hp_text(hp)} / ${hp_text(who.hp)}"
-    c.text_center(.Body, x + BAR_WIDTH / 2 + 1, 32, label, INK)
-    c.text_center(.Body, x + BAR_WIDTH / 2, 31, label, WHITE)
+    let label = "${context_text(who, hp)} of ${context_text(who, who.hp)} context"
+    c.text_center(.Small, x + BAR_WIDTH / 2 + 1, 35, label, INK)
+    c.text_center(.Small, x + BAR_WIDTH / 2, 34, label, WHITE)
     draw_energy(mut c, side, x, state.energy)
     if is_low && hp > 0.0 { draw_skill(mut c, side, x, state.fighter) }
 }
@@ -53,13 +53,15 @@ priv fn draw_energy(mut c: Canvas, side: u64, x: i64, energy: u64) {
         let step = i.to_i64() * ENERGY_STEP
         let left = if side == 0 { x + step } else { x + BAR_WIDTH - ENERGY_STEP - step }
         c.charge(left, 63, ENERGY_STEP - 3, 15, if i < energy { GOLD } else { NIGHT })
+        // From here on thinking mode is open.
+        if i + 1 == engine.THINK_AT { c.rect(left + 2, 79, ENERGY_STEP - 7, 3, SKY) }
     }
 }
 
 pub fn Game.draw_clock(g: Game, mut c: Canvas) {
     let box = Region { x: WIDTH / 2 - 56, y: 6, width: 112, height: 74 }
     c.panel(box, PAPER, PAPER_SHADE, INK)
-    c.text_center(.Small, WIDTH / 2, 9, "ROUND ${g.before.round} / ${engine.LAST_ROUND}", INK)
+    c.text_center(.Small, WIDTH / 2, 9, "ROUND ${g.before.round}", INK)
     if g.screen != .Pick || !g.has_time_limit() {
         let word = match g.screen {
             .Deal => "READ"

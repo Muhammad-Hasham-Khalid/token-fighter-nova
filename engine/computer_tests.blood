@@ -20,14 +20,17 @@ priv fn attacks_against(habit: Kind) -> u64 {
     let attacks: u64 = 0
     for seed in 0u64..50 {
         let m = Match.new(seed, [9, 1])
+        m.sides[0].energy = MAX_ENERGY
         if computer_pick(m, 0, .Hard, history).kind() == .Prompt { attacks += 1 }
     }
     attacks
 }
 
 test "Hard learns habits: it hits a player who always rests, and is careful with one who always attacks" {
-    assert attacks_against(.Nothing) >= 45
-    assert attacks_against(.Nothing) > attacks_against(.Prompt)
+    let resting = attacks_against(.Nothing)
+    let attacking = attacks_against(.Prompt)
+    assert resting >= 45
+    assert resting > attacking
 }
 
 /// Counts wins of side 0 and rounds over many matches, with the fighters going round.

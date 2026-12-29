@@ -1,4 +1,5 @@
 /// Where things are on the screen. Drawing and touch input share these boxes.
+/// The prompts are in a lane at each edge, so the middle belongs to the fight.
 namespace web
 
 @derive(Copy)
@@ -12,33 +13,53 @@ pub fn Region.center(r: Region) -> i64 { r.x + r.width / 2 }
 
 pub fn Region.moved(r: Region, x: i64, y: i64) -> Region { Region { x: r.x + x, y: r.y + y, ..r } }
 
-/// Where fighters stand in a match, and the top of the prompt area.
-pub const FLOOR_Y: i64 = 304
-pub const TRAY_Y: i64 = 318
-const TRAY_WIDTH: i64 = 476
-const COLUMN_WIDTH: i64 = 237
-const ROW_HEIGHT: i64 = 89
+/// Where fighters stand.
+pub const FLOOR_Y: i64 = 462
+pub const FIGHTER_X: [i64; 2] = [336, 624]
 
-/// The half of the lower screen that belongs to a side.
-pub fn tray_region(side: u64) -> Region {
-    Region { x: 2 + side.to_i64() * (TRAY_WIDTH + 4), y: TRAY_Y, width: TRAY_WIDTH, height: HEIGHT - TRAY_Y - 2 }
+const LANE_WIDTH: i64 = 212
+const LANE_EDGE: i64 = 6
+const LANE_TOP: i64 = 90
+const LANE_BOTTOM: i64 = 536
+const CHIP_HEIGHT: i64 = 40
+const CHIP_STEP: i64 = 43
+/// Where the lowest prompt ends.
+const CHIPS_BOTTOM: i64 = 458
+const LANE_PADDING: i64 = 4
+
+/// The strip at the edge that belongs to a side.
+pub fn lane_region(side: u64) -> Region {
+    let x = if side == 0 { LANE_EDGE } else { WIDTH - LANE_EDGE - LANE_WIDTH }
+    Region { x, y: LANE_TOP, width: LANE_WIDTH, height: LANE_BOTTOM - LANE_TOP }
 }
 
-/// A place in a grid of two columns.
-priv fn tray_cell(side: u64, index: u64, height: i64) -> Region {
-    let tray = tray_region(side)
-    let row = (index / 2).to_i64()
-    Region { x: tray.x + (index % 2).to_i64() * (COLUMN_WIDTH + 2), y: tray.y + row * ROW_HEIGHT, width: COLUMN_WIDTH, height }
+priv fn lane_row(side: u64, y: i64, height: i64) -> Region {
+    let lane = lane_region(side)
+    Region { x: lane.x + LANE_PADDING, y, width: lane.width - 2 * LANE_PADDING, height }
 }
 
-pub fn prompt_region(side: u64, slot: u64) -> Region { tray_cell(side, slot, ROW_HEIGHT - 3) }
+/// Place 0 is the lowest one.
+pub fn prompt_region(side: u64, slot: u64) -> Region {
+    lane_row(side, CHIPS_BOTTOM - CHIP_HEIGHT - slot.to_i64() * CHIP_STEP, CHIP_HEIGHT)
+}
 
-pub fn guard_region(side: u64) -> Region { tray_cell(side, engine.HAND_SIZE, 40) }
+/// How far above its place a prompt starts to fall.
+pub fn drop_height(slot: u64) -> i64 { prompt_region(0, slot).y - LANE_TOP - LANE_PADDING }
 
-pub fn rest_region(side: u64) -> Region { tray_cell(side, engine.HAND_SIZE + 1, 40) }
+pub fn thinking_region(side: u64) -> Region { lane_row(side, 464, 32) }
+
+pub fn guard_region(side: u64) -> Region {
+    let row = lane_row(side, 500, 32)
+    Region { width: row.width / 2 - 2, ..row }
+}
+
+pub fn rest_region(side: u64) -> Region { guard_region(side).moved(lane_row(side, 0, 0).width / 2 + 2, 0) }
+
+/// The picked prompt of a side and its token counter, above the fighters.
+pub fn result_region(side: u64) -> Region { Region { x: 226 + side.to_i64() * 256, y: 88, width: 252, height: 122 } }
 
 pub fn menu_region(index: u64) -> Region {
-    Region { x: 320, y: 214 + index.to_i64() * 38, width: 320, height: 34 }
+    Region { x: 330, y: 206 + index.to_i64() * 34, width: 300, height: 30 }
 }
 
 /// The switches on the title: 0 is Sound, 1 is Effects, 2 is Full screen.
@@ -61,7 +82,10 @@ pub fn confirm_region() -> Region { Region { x: 676, y: 484, width: 268, height:
 
 pub fn back_region() -> Region { Region { x: 546, y: 484, width: 120, height: 46 } }
 
+/// The way out of the page with the rules.
+pub fn guide_exit_region() -> Region { Region { x: 380, y: 488, width: 200, height: 40 } }
+
 /// The two buttons after a match: 0 is Rematch, 1 is Menu.
 pub fn ending_region(index: u64) -> Region {
-    Region { x: 268 + index.to_i64() * 220, y: 486, width: 204, height: 42 }
+    Region { x: 280 + index.to_i64() * 208, y: 484, width: 192, height: 42 }
 }

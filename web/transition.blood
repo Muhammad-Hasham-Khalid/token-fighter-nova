@@ -1,0 +1,35 @@
+/// The way from one screen to the next: the old picture is cut in two and slides apart.
+namespace web
+
+/// A screen that is on its way out, and the seconds since then.
+pub struct Leaving { pub pixels: Vec<u32>, pub clock: f64 }
+
+pub const CUT_OPEN_SECONDS: f64 = 0.5
+/// The part in which the line is drawn, before the halves move.
+const LINE_SECONDS: f64 = 0.12
+const TOP_X: f64 = 640.0
+const BOTTOM_X: f64 = 320.0
+const LINE_WIDTH: i64 = 7
+
+/// Where the cut is in a row.
+priv fn cut_x(row: i64) -> i64 { std.f64.lerp(TOP_X, BOTTOM_X, row.to_f64() / HEIGHT.to_f64()).to_i64() }
+
+pub fn Leaving.is_over(l: Leaving) -> bool { l.clock >= CUT_OPEN_SECONDS }
+
+/// Puts the old picture over the new one. Calm only fades.
+pub fn Leaving.draw(l: Leaving, mut c: Canvas, is_calm: bool) {
+    c.hide_text(.None)
+    if is_calm { return c.fade_from(l.pixels, amount(1.0 - l.clock / CUT_OPEN_SECONDS)) }
+    let progress = std.f64.clamp((l.clock - LINE_SECONDS) / (CUT_OPEN_SECONDS - LINE_SECONDS), 0.0, 1.0)
+    let gap = (progress * progress * WIDTH.to_f64() * 0.72).to_i64()
+    for row in 0..HEIGHT {
+        // The halves also slip along the cut.
+        let slip = gap / 5
+        c.copy_row(l.pixels, RowPart { row, source_row: row + slip, from: 0, to: cut_x(row + slip), shift: -gap })
+        c.copy_row(l.pixels, RowPart { row, source_row: row - slip, from: cut_x(row - slip), to: WIDTH, shift: gap })
+    }
+    let drawn = (std.f64.min(l.clock / LINE_SECONDS, 1.0) * HEIGHT.to_f64()).to_i64()
+    if progress < 0.25 {
+        for row in 0..drawn { c.rect(cut_x(row) - LINE_WIDTH / 2, row, LINE_WIDTH, 1, WHITE) }
+    }
+}

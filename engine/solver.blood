@@ -1,17 +1,17 @@
-/// Solves a 6 x 6 zero-sum game: how often each action should be played when both sides are clever.
+/// Solves a 14 x 14 zero-sum game: how often each action should be played when both sides are clever.
 namespace engine
 
-pub const ACTION_COUNT: u64 = 6
-const STEPS: u64 = 400
+pub const ACTION_COUNT: u64 = 14
+const STEPS: u64 = 250
 
 /// Shares of each action for both sides.
 @derive(Copy)
-pub struct Plan { pub rows: [f64; 6], pub columns: [f64; 6] }
+pub struct Plan { pub rows: [f64; 14], pub columns: [f64; 14] }
 
-const NONE: [f64; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+pub const NONE: [f64; 14] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 
 /// The shares that go with a list of regrets: actions that would have done better get more.
-priv fn shares_of(regrets: [f64; 6], allowed: [bool; 6]) -> [f64; 6] {
+priv fn shares_of(regrets: [f64; 14], allowed: [bool; 14]) -> [f64; 14] {
     let total: f64 = 0.0
     let count: f64 = 0.0
     for i in 0..ACTION_COUNT {
@@ -28,14 +28,14 @@ priv fn shares_of(regrets: [f64; 6], allowed: [bool; 6]) -> [f64; 6] {
 }
 
 /// Raises the regret of each action by what it would have gained over the plan, but never below zero.
-priv fn learn(mut regrets: [f64; 6], gains: [f64; 6], shares: [f64; 6]) {
+priv fn learn(mut regrets: [f64; 14], gains: [f64; 14], shares: [f64; 14]) {
     let average: f64 = 0.0
     for i in 0..ACTION_COUNT { average += gains[i] * shares[i] }
     for i in 0..ACTION_COUNT { regrets[i] = std.f64.max(regrets[i] + gains[i] - average, 0.0) }
 }
 
 /// `table[row][column]` is what the row side gets. `rows` and `columns` say what is allowed.
-pub fn solve(table: [[f64; 6]; 6], rows: [bool; 6], columns: [bool; 6]) -> Plan {
+pub fn solve(table: [[f64; 14]; 14], rows: [bool; 14], columns: [bool; 14]) -> Plan {
     let row_regrets = NONE
     let column_regrets = NONE
     let plan = Plan { rows: NONE, columns: NONE }

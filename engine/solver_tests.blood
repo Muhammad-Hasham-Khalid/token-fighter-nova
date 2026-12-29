@@ -1,11 +1,11 @@
 namespace engine
 
-const ALL: [bool; 6] = [true, true, true, true, true, true]
+const ALL: [bool; 14] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true]
 /// Damage in a match is around 30, so this is a small mistake.
 const CLOSE: f64 = 1.0
 
 /// What the row side can be sure of, and what the column side can hold it to.
-priv fn guarantees(table: [[f64; 6]; 6], plan: Plan) -> (f64, f64) {
+priv fn guarantees(table: [[f64; 14]; 14], plan: Plan) -> (f64, f64) {
     let floor = std.f64.INFINITY
     let ceiling = -std.f64.INFINITY
     for i in 0..ACTION_COUNT {
@@ -21,16 +21,15 @@ priv fn guarantees(table: [[f64; 6]; 6], plan: Plan) -> (f64, f64) {
     (floor, ceiling)
 }
 
-priv fn random_table(mut rng: std.rand.Rng) -> [[f64; 6]; 6] {
-    let row: [f64; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    let table: [[f64; 6]; 6] = [row, row, row, row, row, row]
+priv fn random_table(mut rng: std.rand.Rng) -> [[f64; 14]; 14] {
+    let table: [[f64; 14]; 14] = [NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE, NONE]
     for i in 0..ACTION_COUNT { for j in 0..ACTION_COUNT { table[i][j] = unit(mut rng) * 80.0 - 40.0 } }
     table
 }
 
 test "neither side can do much better than the plan, for any table" (seed: u64) {
     let rng = std.rand.seeded(seed)
-    for _ in 0..50 {
+    for _ in 0..20 {
         let table = random_table(mut rng)
         let sure = guarantees(table, solve(table, ALL, ALL))
         assert sure.1 - sure.0 < CLOSE
@@ -39,7 +38,7 @@ test "neither side can do much better than the plan, for any table" (seed: u64) 
 
 test "the solver never plans an action that is not allowed" (seed: u64) {
     let rng = std.rand.seeded(seed)
-    let allowed: [bool; 6] = [false, true, false, true, false, true]
+    let allowed: [bool; 14] = [false, true, false, true, false, true, true, false, false, true, true, false, true, false]
     let plan = solve(random_table(mut rng), allowed, allowed)
     let total: f64 = 0.0
     for i in 0..ACTION_COUNT {

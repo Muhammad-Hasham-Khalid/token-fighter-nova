@@ -5,10 +5,10 @@ namespace balance
 @derive(Copy)
 pub enum Player {
     Planner { policy: engine.Policy }
-    /// The prompt with the most tokens, also when the energy is too low for it.
+    /// The prompt with the most tokens that the energy pays for.
     AlwaysLargest
-    /// The largest prompt that the energy pays for in full.
-    AlwaysLargestPaid
+    /// The prompt that needs the most energy, for a player who believes the price tag.
+    AlwaysDearest
     AlwaysGuard
 }
 
@@ -22,17 +22,17 @@ pub struct Tally {
     pub rounds: u64
     /// What both sides did: prompts, guards and rests.
     pub kinds: [u64; 3]
-    /// Prompts that were cut off.
-    pub cut_offs: u64
+    /// Prompts that were sent in thinking mode.
+    pub thoughts: u64
 }
 
-pub fn Tally.new(matches: u64) -> Tally { Tally { wins: 0.0, matches, rounds: 0, kinds: [0, 0, 0], cut_offs: 0 } }
+pub fn Tally.new(matches: u64) -> Tally { Tally { wins: 0.0, matches, rounds: 0, kinds: [0, 0, 0], thoughts: 0 } }
 
 pub fn Tally.add(mut t: Tally, other: Tally) {
     t.wins += other.wins
     t.matches += other.matches
     t.rounds += other.rounds
-    t.cut_offs += other.cut_offs
+    t.thoughts += other.thoughts
     for i in 0u64..3 { t.kinds[i] += other.kinds[i] }
 }
 
@@ -42,16 +42,29 @@ pub fn test_player() -> Player { planner(TEST_BLUR) }
 
 pub fn level_player(level: engine.Level) -> Player { .Planner { policy: level.policy() } }
 
-priv fn largest_pick(s: engine.Side, must_be_paid: bool) -> engine.Pick {
+priv fn largest_pick(s: engine.Side) -> engine.Pick {
     let best: engine.Pick = .Nothing
     let most = 0.0
-    let me = engine.fighter(s.fighter)
-    for slot in 0..engine.HAND_SIZE {
-        let tokens = me.tokens(s.hand[slot].card(), 1.0, s.is_overclocked())
-        let is_open = s.can_pick(.Slot(slot)) && (!must_be_paid || me.energy_for(tokens) <= s.energy)
-        if is_open && tokens > most {
+    for slot in 0..s.queued {
+        for pick in [engine.Pick.Slot(slot), engine.Pick.Think(slot)] {
+            let tokens = s.estimate(pick).total()
+            if s.can_pick(pick) && tokens > most {
+                best = pick
+                most = tokens
+            }
+        }
+    }
+    best
+}
+
+priv fn dearest_pick(s: engine.Side) -> engine.Pick {
+    let best: engine.Pick = .Nothing
+    let most: u64 = 0
+    for slot in 0..s.queued {
+        let cost = s.cost_of(slot, false)
+        if s.can_pick(.Slot(slot)) && cost > most {
             best = .Slot(slot)
-            most = tokens
+            most = cost
         }
     }
     best
@@ -60,8 +73,8 @@ priv fn largest_pick(s: engine.Side, must_be_paid: bool) -> engine.Pick {
 priv fn Player.pick(p: Player, m: engine.Match, side: u64, seen: engine.History) -> engine.Pick {
     match p {
         .Planner { policy } => engine.policy_pick(m, side, policy, seen)
-        .AlwaysLargest => largest_pick(m.sides[side], false)
-        .AlwaysLargestPaid => largest_pick(m.sides[side], true)
+        .AlwaysLargest => largest_pick(m.sides[side])
+        .AlwaysDearest => dearest_pick(m.sides[side])
         .AlwaysGuard => .Guard
     }
 }
@@ -73,7 +86,7 @@ priv fn Tally.count(mut t: Tally, strike: engine.Strike) {
         .Nothing => 2
     }
     t.kinds[index] += 1
-    if strike.is_cut_off { t.cut_offs += 1 }
+    if strike.is_thinking { t.thoughts += 1 }
 }
 
 /// Results of side 0 over `count` matches. A draw counts as half a win.

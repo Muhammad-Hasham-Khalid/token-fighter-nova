@@ -21,5 +21,5 @@ export BLOOD_WASM_LD
 blood run tools/generate_data.blood -- "$MODE"
 mkdir -p dist
 blood build web --target wasm32-unknown-unknown --emit cdylib -o dist/nova.wasm
-cp web/public/* dist/
+cp web/public/* art/fonts/BarlowSemiCondensed-* dist/
 echo "Built dist/ with $MODE names ($(wc -c < dist/nova.wasm | tr -d ' ') bytes of wasm)"

@@ -1,16 +1,24 @@
-// Connects the browser to the game in nova.wasm: pixels and sounds out, time, keys and taps in.
+// Connects the browser to the game in nova.wasm: pixels, texts and sounds out, time, keys and taps in.
 // All rules, drawing and state live in the Blood code.
 import { createSound } from "./sound.js";
 
 // The same codes as the KEY_ constants in web/game.blood.
 const SPECIAL_KEYS = { ArrowLeft: 1, ArrowRight: 2, ArrowUp: 3, ArrowDown: 4, Enter: 13, Escape: 27 };
-const LETTER_KEY = /^Key([A-Z])$/;
+/** Letters and digits have the code of their character. */
+const CHARACTER_KEY = /^(?:Key|Digit)([A-Z0-9])$/;
+const SIGN_KEYS = { Minus: 45, Equal: 61 };
 const SAVE_KEY = "token-fighter-nova";
 /** The bit for "without shake" in the settings number. See CALM_BIT in web/game.blood. */
 const CALM_SETTING = 2;
 /** How much the picture may be stretched in one direction to leave no border. */
 const MOST_STRETCH = 1.12;
 const LARGEST_STEP = 4;
+const READING_FONT = "Nova Reading";
+const READING_FONT_FILE = "BarlowSemiCondensed-SemiBold.ttf";
+/** Room for the texts of one picture, in numbers. */
+const TEXT_ROOM = 8192;
+/** The numbers before the characters of a text. See `Canvas.present_texts` in web/canvas.blood. */
+const TEXT_HEADER = 6;
 
 const canvas = document.getElementById("screen");
 const problem = document.getElementById("problem");
@@ -23,8 +31,8 @@ function showProblem(message) {
 
 /** The physical key, so the layout of the hands stays the same on every keyboard. */
 function keyCode(event) {
-  const letter = LETTER_KEY.exec(event.code);
-  return letter ? letter[1].charCodeAt(0) : SPECIAL_KEYS[event.key];
+  const character = CHARACTER_KEY.exec(event.code);
+  return character ? character[1].charCodeAt(0) : (SIGN_KEYS[event.code] ?? SPECIAL_KEYS[event.key]);
 }
 
 /**
@@ -93,7 +101,39 @@ async function loadAtlas() {
   return context.getImageData(0, 0, image.width, image.height).data;
 }
 
-function start([game, atlas]) {
+/** Without the font the game draws these texts itself, only less sharp. */
+async function loadReadingFont() {
+  const font = new FontFace(READING_FONT, `url(${READING_FONT_FILE})`);
+  try {
+    document.fonts.add(await font.load());
+    return true;
+  } catch (error) {
+    console.warn("The font could not be loaded.", error);
+    return false;
+  }
+}
+
+/** Reads the texts that the game wants over its picture: place, size, width, color and words. */
+function* readTexts(numbers, count) {
+  let place = 0;
+  for (let index = 0; index < count; index += 1) {
+    const [left, base, size, width, color, length] = numbers.subarray(place, place + TEXT_HEADER);
+    const start = place + TEXT_HEADER;
+    place = start + length;
+    yield { left, base, size, width, color, words: String.fromCodePoint(...numbers.subarray(start, place)) };
+  }
+}
+
+/** Small texts are written at the full size of the window, so they are easier to read than pixels. */
+function drawTexts(context, texts, scale) {
+  for (const text of texts) {
+    context.font = `${text.size * scale}px "${READING_FONT}"`;
+    context.fillStyle = `#${text.color.toString(16).padStart(6, "0")}`;
+    context.fillText(text.words, text.left * scale, text.base * scale, (text.width + 1) * scale);
+  }
+}
+
+function start([game, atlas, hasReadingFont]) {
   const width = game.nova_width();
   const height = game.nova_height();
   const count = width * height;
@@ -104,9 +144,11 @@ function start([game, atlas]) {
   const handle = game.nova_new(seed[0], seed[1], progress.settings, progress.xp);
   // One piece of memory, first for the pictures and then for each frame.
   const address = game.blood_alloc(Math.max(count, atlasCount) * 4, 16) >>> 0;
-  if (handle === 0n || address === 0) throw new Error("The game could not get enough memory.");
+  const textAddress = game.blood_alloc(TEXT_ROOM * 4, 16) >>> 0;
+  if (handle === 0n || address === 0 || textAddress === 0) throw new Error("The game could not get enough memory.");
   new Uint8Array(game.memory.buffer, address, atlas.length).set(atlas);
   game.nova_load_atlas(handle, address, atlasCount);
+  if (hasReadingFont) game.nova_use_sharp_text(handle);
 
   const picture = document.createElement("canvas");
   picture.width = width;
@@ -153,18 +195,22 @@ function start([game, atlas]) {
     game.nova_frame(handle, (now - previous) / 1000, address, count);
     previous = now;
     for (let code = game.nova_next_sound(handle); code !== 0; code = game.nova_next_sound(handle)) sound.play(code - 1);
+    sound.setAmbience(game.nova_ambience(handle));
     keepProgress();
     // Made again each frame, because the memory can move when it grows.
     const pixels = new Uint8ClampedArray(game.memory.buffer, address, count * 4);
     pictureContext.putImageData(new ImageData(pixels, width, height), 0, 0);
     context.imageSmoothingEnabled = false;
     context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    const textCount = game.nova_texts(handle, textAddress, TEXT_ROOM);
+    const numbers = new Uint32Array(game.memory.buffer, textAddress, TEXT_ROOM);
+    drawTexts(context, readTexts(numbers, textCount), canvas.width / width);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 }
 
-Promise.all([loadGame(), loadAtlas()])
+Promise.all([loadGame(), loadAtlas(), loadReadingFont()])
   .then(start)
   .catch((error) => {
     console.error(error);

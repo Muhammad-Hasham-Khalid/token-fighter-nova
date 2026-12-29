@@ -8,27 +8,38 @@ A fan-made parody. Not affiliated with, or approved by, any AI company.
 
 The rules, the computer opponent and all drawing are written in [Blood](https://blood-lang.org)
 and compiled to WebAssembly. `web/public/main.js` passes pixels, time, keys, taps and saved
-progress, and `web/public/sound.js` plays the sounds.
+progress and writes the small texts at full screen resolution. `web/public/sound.js` plays the sounds.
 
 ## How to play
 
-Each round both sides get four random prompts. Pick one, or guard, or do nothing. The answer with
-more tokens wins the clash and hits. The other one does no damage. You are never told how many
-tokens a prompt makes, so read it and guess: a one-word question can take a lot of thinking.
+Prompts drop into a queue at your edge of the screen. Each round both sides pick at the same time: send
+one prompt, guard, or rest. The answer with more tokens wins the clash and hits. The other one does no
+damage. You are never told how many tokens a prompt makes, so read it and guess: the length it asks for
+counts, and so does how much a model has to think. A one-word question can take a lot of thinking.
 
-- Tokens burn energy. An answer that is too big for your energy is cut off and does half the damage.
+- A prompt shows the energy it needs, and you need all of it. The energy is for the answer only, so
+  hidden thinking is free damage for whoever spots it.
+- One prompt drops each round. A queue holds six, and a full one gets no more until you use one.
+- Thinking mode opens at 8 energy and costs 3 more. It makes four times the thinking and half of the mistakes.
 - A wrong answer (a hallucination) does 40% of the damage.
-- Guard costs nothing and halves the hit.
-- Nothing takes the full hit and gives 6 energy.
-- At 40 health or less a fighter overclocks, which switches on its own skill.
+- Guard costs nothing and halves the hit. Rest takes the full hit and gives 5 energy on top of the 1 of each round.
+- Health is the context window of the model. At 40% or less a fighter overclocks, which switches on its own
+  skill. An empty window is a knockout.
 
-| | Prompts | Guard | Nothing |
-| --- | --- | --- | --- |
-| Player 1 | Q W A S | E | D |
-| Player 2 | U I J K | O | L |
+| | Prompts, from the lowest up | Guard | Rest | Thinking mode |
+| --- | --- | --- | --- | --- |
+| Player 1 | 1 2 3 4 5 6 | Q | W | E |
+| Player 2 | 7 8 9 0 - = | U | I | O |
 
-Training shows the likely tokens and energy of each prompt. M mutes, F turns shake and flash off,
-Z is full screen, Esc goes back to the title. Taps and clicks work too.
+Training shows the likely tokens of each prompt. M mutes, F turns shake and flash off, Z is full screen,
+Esc goes back to the title. Taps and clicks work too, except with two players.
+
+## Where the tokens come from
+
+Each prompt in `engine/data/cards.json` has the tokens an average model needs for the answer and for the
+thinking, and how far the model sets the length itself. A talkative fighter thinks more, and writes more
+where the prompt leaves the length open. The real number is then 6% to 30% above or below that estimate.
+So "a 12,000-word story" is always about 12,000 words, and "explain" depends on who explains.
 
 ## Commands
 
@@ -39,7 +50,7 @@ Z is full screen, Esc goes back to the title. Taps and clicks work too.
 | `python3 scripts/balance.py [matches]` | Plays every pair of fighters and reports win rates. `--tune` adjusts health. |
 | `scripts/build.sh` | Builds the site into `dist/` |
 | `uv run -q tools/bake_art.py` | Packs `art/` into `web/public/atlas.png`. Needed only when the art changes. |
-| `uv run -q tools/bake_sounds.py` | Packs `art/sounds/` into `web/public/sounds.mp3`. Needs `ffmpeg`, and only when the sounds change. |
+| `uv run -q tools/bake_sounds.py` | Packs `art/sounds/` and `art/ambience/` into the two mp3 files in `web/public/`. Needs `ffmpeg`, and only when the sounds change. |
 | `npx wrangler dev` | Serves `dist/` on this computer |
 | `npx wrangler deploy` | Puts `dist/` online. Build first. |
 
@@ -55,6 +66,7 @@ each `stageName` as a key and the real name as its value.
 - `engine/data/`: fighters and cards. The build turns them into Blood source in `engine/generated/`.
 - `balance/`: the match simulator behind `scripts/balance.py`.
 - `web/`: screens, input and drawing.
-- `web/signature.blood` and `web/public/fighter-sounds.js`: the look and the sound of each fighter's attack.
+- `web/stance.blood`: where a fighter is and which of its own moves it does at each moment of a round.
+- `web/signature.blood` and `web/public/fighter-sounds.js`: the colors, words and sounds of each fighter's moves.
 - `art/`: source sprites, sounds and fonts. Authors and licences are in `art/CREDITS.md`.
 - `tools/`: the data generator and the art and sound packers. They are outside the workspace, because the workspace needs their output.

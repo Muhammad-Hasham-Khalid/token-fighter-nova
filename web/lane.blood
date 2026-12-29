@@ -1,0 +1,164 @@
+/// The lane of a side: the prompts that wait in it, thinking mode, Guard and Nothing.
+/// A prompt shows its words and the energy it needs. How many tokens it makes is for the player to guess.
+namespace web
+
+const TEXT_LEFT: i64 = 25
+const LINE_HEIGHT: i64 = 17
+const MOST_LINES: u64 = 2
+/// Prompts that move up or down do it with this speed, in pixels per second.
+const FALL_SPEED: f64 = 900.0
+const DROP_STEP: f64 = 0.09
+const LANE_COLOR: u32 = 0x1d1834
+
+/// The width for the words of a prompt.
+pub fn prompt_text_width() -> i64 { prompt_region(0, 0).width - TEXT_LEFT - 3 }
+
+pub fn prompt_lines(text: str) -> Vec<str> { Font.Tiny.wrap(text, prompt_text_width()) }
+
+pub fn draw_bolt(mut c: Canvas, x: i64, y: i64, color: u32) {
+    c.picture(BOLT, x, y, Look { tint: color, tint_amount: FULL, ..Look.plain(1) })
+}
+
+pub fn draw_key(mut c: Canvas, x: i64, y: i64, key: str) {
+    if key.is_empty() { return }
+    c.rect(x, y, 17, 16, INK)
+    c.rect(x + 1, y + 1, 15, 13, WHITE)
+    c.text_center(.Tiny, x + 8, y - 2, key, INK)
+}
+
+/// The computer has no keys to show.
+priv fn Game.key_label(g: Game, side: u64, index: u64) -> str {
+    if g.is_computer(side) { return "" }
+    let label = ""
+    label.push_byte(SIDE_KEYS[side][index].to_u8() & 127)
+    label
+}
+
+/// How far a label moves aside for the key in front of it.
+priv fn Game.key_room(g: Game, side: u64) -> i64 { if g.is_computer(side) { 0 } else { 9 } }
+
+priv fn kilo(tokens: f64) -> str {
+    if tokens < 1000.0 { return "${std.f64.round(tokens).to_u64()}" }
+    let tenths = std.f64.round(tokens / 100.0).to_u64()
+    if tenths >= 100 { return "${std.f64.round(tokens / 1000.0).to_u64()}K" }
+    "${tenths / 10}.${tenths % 10}K"
+}
+
+/// Two players share one screen, so there it does not show who will think.
+pub fn Game.shows_thinking(g: Game, side: u64) -> bool { g.is_thinking[side] && g.mode != .TwoPlayers }
+
+/// One prompt and where it is right now.
+@derive(Copy)
+struct Chip { side: u64, slot: u64, box: Region }
+
+priv fn Game.draw_chip(g: Game, mut c: Canvas, chip: Chip) {
+    let state = g.before.sides[chip.side]
+    let is_thinking = g.shows_thinking(chip.side)
+    let pick: engine.Pick = if is_thinking { .Think(chip.slot) } else { .Slot(chip.slot) }
+    let box = chip.box
+    let is_ready = state.can_pick(pick)
+    let paper = if is_ready { PAPER } else { 0xa79bb0 }
+    let is_shown = g.is_shown_pick(chip.side, .Slot(chip.slot)) || g.is_shown_pick(chip.side, .Think(chip.slot))
+    c.panel(box, paper, mix(paper, INK, 26), if is_shown { GLOW } else { INK })
+    c.rect(box.x + 2, box.y + 2, 20, box.height - 4, if is_ready { NIGHT_LIGHT } else { NIGHT })
+    draw_key(mut c, box.x + 3, box.y + 4, g.key_label(chip.side, chip.slot))
+    let cost = state.cost_of(chip.slot, is_thinking)
+    let color = if is_ready { GOLD } else { 0xff8a80 }
+    let cost_y = if g.is_computer(chip.side) { box.y + 11 } else { box.y + 21 }
+    draw_bolt(mut c, box.x + 3, cost_y + 4, color)
+    c.text(.Tiny, box.x + (if cost < 10 { 12 } else { 9 }), cost_y - 1, "$cost", color)
+    let is_training = g.mode == .Training
+    let lines = prompt_lines(state.queue[chip.slot].text())
+    let top = box.y + (box.height - lines.len().to_i64() * LINE_HEIGHT) / 2 - 1
+    for i in 0..lines.len() { c.text(.Tiny, box.x + TEXT_LEFT, top + i.to_i64() * LINE_HEIGHT, lines[i], INK) }
+    if is_training { draw_estimate(mut c, box, state.estimate(pick).total()) }
+}
+
+/// Only Training shows what a prompt makes, next to the lane. In a match the player has to guess.
+priv fn draw_estimate(mut c: Canvas, box: Region, tokens: f64) {
+    let label = "~${kilo(tokens)}"
+    let width = Font.Tiny.width(label) + 8
+    let left = if box.x < WIDTH / 2 { box.x + box.width + 8 } else { box.x - width - 8 }
+    c.rect(left, box.y + 11, width, 18, INK)
+    c.text(.Tiny, left + 4, box.y + 10, label, GOLD)
+}
+
+/// A round is open to see when the computer plays itself, so nobody gains from it.
+priv fn Game.is_shown_pick(g: Game, side: u64, pick: engine.Pick) -> bool { g.mode == .Watch && g.picks[side] == .Some(pick) }
+
+/// How far a prompt still is above its place. New ones fall in from the top, one after the other.
+priv fn Game.fall_offset(g: Game, side: u64, slot: u64) -> i64 {
+    if g.screen != .Deal { return 0 }
+    let is_first = g.before.round == 1
+    if !is_first && slot + 1 < g.before.sides[side].queued { return 0 }
+    if !is_first && !g.has_new_prompt[side] { return 0 }
+    let wait = if is_first { slot.to_f64() * DROP_STEP } else { 0.0 }
+    let height = drop_height(slot).to_f64()
+    std.f64.round(std.f64.min(0.0, FALL_SPEED * std.f64.max(g.clock - wait, 0.0) - height)).to_i64()
+}
+
+priv fn Game.draw_lane_frame(g: Game, mut c: Canvas, side: u64) {
+    let lane = lane_region(side)
+    c.shade(lane.x, lane.y, lane.width, lane.height, LANE_COLOR, 205)
+    // The rows of an empty lane, like the well of a puzzle game.
+    for slot in 0..engine.QUEUE_SIZE {
+        let place = prompt_region(side, slot)
+        c.shade(place.x, place.y, place.width, place.height, NIGHT_LIGHT, 60)
+    }
+    c.rect(lane.x - 2, lane.y, 3, lane.height, INK)
+    c.rect(lane.x + lane.width - 1, lane.y, 3, lane.height, INK)
+    c.rect(lane.x - 2, lane.y + lane.height, lane.width + 4, 3, INK)
+    c.rect(lane.x, lane.y, lane.width, 2, if side == 0 { SKY } else { DANGER })
+    let state = g.before.sides[side]
+    let is_full = state.queued == engine.QUEUE_SIZE
+    let label = if is_full { "QUEUE FULL: USE ONE" } else { "PROMPTS ${state.queued} OF ${engine.QUEUE_SIZE}" }
+    c.text_center(.Tiny, lane.center(), lane.y + 28, label, if is_full { GLOW } else { FADED })
+}
+
+priv fn Game.draw_thinking_switch(g: Game, mut c: Canvas, side: u64) {
+    let box = thinking_region(side)
+    let can_think = g.before.sides[side].can_think()
+    let is_on = g.shows_thinking(side)
+    let color = if is_on { SKY } else if can_think { 0xc9d8f7 } else { FADED }
+    c.panel(box, mix(color, WHITE, 40), color, INK)
+    draw_key(mut c, box.x + 6, box.y + 8, g.key_label(side, THINK_KEY))
+    let label = if is_on { "THINKING MODE ON" } else if can_think { "THINKING MODE: +${engine.THINK_COST} energy" } else { "THINKING at ${engine.THINK_AT} energy" }
+    c.text_center(.Tiny, box.center() + g.key_room(side), box.y + 6, label, INK)
+}
+
+priv fn Game.draw_action(g: Game, mut c: Canvas, side: u64, pick: engine.Pick, box: Region, label: str) {
+    let color = if pick == .Guard { GUARD } else { 0xc9b8e8 }
+    c.panel(box, color, mix(color, INK, 60), if g.is_shown_pick(side, pick) { GLOW } else { INK })
+    draw_key(mut c, box.x + 5, box.y + 8, g.key_label(side, if pick == .Guard { GUARD_KEY } else { REST_KEY }))
+    c.text_center(.Tiny, box.center() + g.key_room(side), box.y + 6, label, INK)
+}
+
+/// Both lanes are public. What a player picked is not, so READY covers the lane the same way each time.
+pub fn Game.draw_lane(g: Game, mut c: Canvas, side: u64) {
+    g.draw_lane_frame(mut c, side)
+    for slot in 0..g.before.sides[side].queued {
+        g.draw_chip(mut c, Chip { side, slot, box: prompt_region(side, slot).moved(0, g.fall_offset(side, slot)) })
+    }
+    g.draw_thinking_switch(mut c, side)
+    g.draw_action(mut c, side, .Guard, guard_region(side), "GUARD")
+    g.draw_action(mut c, side, .Nothing, rest_region(side), "REST +${engine.REST_ENERGY}")
+    if g.picks[side].is_some() && g.mode != .Watch {
+        let lane = lane_region(side)
+        c.hide_text(.Some(lane))
+        c.shade(lane.x, lane.y + 2, lane.width, lane.height - 2, INK, 170)
+        c.shout(.Title, lane.center(), lane.y + 190, "READY", WHITE)
+    }
+}
+
+/// During a round the used prompt is gone and the ones above it fall down one place.
+pub fn Game.draw_lane_in_show(g: Game, mut c: Canvas, side: u64, used: Option<u64>) {
+    g.draw_lane_frame(mut c, side)
+    let step = (prompt_region(side, 0).y - prompt_region(side, 1).y).to_f64()
+    let fallen = std.f64.min(FALL_SPEED * 0.4 * g.clock, step).to_i64()
+    for slot in 0..g.before.sides[side].queued {
+        let is_above = used is .Some(place) && slot > place
+        if used != .Some(slot) {
+            g.draw_chip(mut c, Chip { side, slot, box: prompt_region(side, slot).moved(0, if is_above { fallen } else { 0 }) })
+        }
+    }
+}

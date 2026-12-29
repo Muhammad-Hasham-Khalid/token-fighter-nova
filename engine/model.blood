@@ -11,7 +11,10 @@ pub enum Skill {
 @derive(Copy)
 pub struct Fighter {
     pub name: view str
+    /// How much it takes before the context window is full. The balance test sets it.
     pub hp: f64
+    /// The size of the context window in thousands of tokens. The screen shows health in these.
+    pub context: f64
     pub index: f64
     pub kilo_tokens: f64
     pub price: f64
@@ -41,6 +44,8 @@ pub struct Persona {
 pub struct Template {
     pub prompt: view str
     pub is_hard: bool
+    /// How far the model sets the length itself: 0 when the prompt fixes it, 1 when it is open.
+    pub freedom: f64
     pub variant_count: u64
     pub thing_count: u64
 }
@@ -53,11 +58,16 @@ pub struct Variant {
     pub thinking: f64
 }
 
+/// What a template is about. `size` makes the tokens larger or smaller than for the usual thing.
+@derive(Copy)
+pub struct Thing { pub text: view str, pub size: f64 }
+
 /// What decides how many tokens a prompt makes and how often the answer is wrong.
-/// A player never sees these numbers, only the words of the prompt.
+/// A player never sees these numbers, only the words of the prompt and the energy it needs.
 @derive(Copy)
 pub struct Card {
     pub is_hard: bool
+    pub freedom: f64
     pub answer: f64
     pub thinking: f64
 }
@@ -70,30 +80,42 @@ pub struct Prompt {
     pub thing: u64
 }
 
-/// One action. A slot is a place in the hand.
+/// One action. A slot is a place in the queue, and Think sends that prompt in thinking mode.
 @derive(Copy, Eq, Show)
-pub enum Pick { Nothing, Guard, Slot { slot: u64 } }
+pub enum Pick { Nothing, Guard, Slot { slot: u64 }, Think { slot: u64 } }
 
 @derive(Copy, Eq, Show)
 pub enum Kind { Prompt, Guard, Nothing }
 
-pub const HAND_SIZE: u64 = 4
+/// The prompts that fit in the queue of a side.
+pub const QUEUE_SIZE: u64 = 6
 
 pub fn Pick.kind(pick: Pick) -> Kind {
     match pick {
         .Nothing => .Nothing
         .Guard => .Guard
-        .Slot(_) => .Prompt
+        _ => .Prompt
+    }
+}
+
+/// The place in the queue that a pick uses.
+pub fn Pick.slot(pick: Pick) -> Option<u64> {
+    match pick {
+        .Slot(slot) => .Some(slot)
+        .Think(slot) => .Some(slot)
+        _ => .None
     }
 }
 
 pub fn Prompt.card(p: Prompt) -> Card {
     let size = template_variant(p.template, p.variant)
-    Card { is_hard: template(p.template).is_hard, answer: size.answer, thinking: size.thinking }
+    let shape = template(p.template)
+    let thing = template_thing(p.template, p.thing).size
+    Card { is_hard: shape.is_hard, freedom: shape.freedom, answer: size.answer * thing, thinking: size.thinking * thing }
 }
 
 /// The full text of a prompt.
 pub fn Prompt.text(p: Prompt) -> str {
     let size = template_variant(p.template, p.variant)
-    template(p.template).prompt.replace("{count}", size.count).replace("{thing}", template_thing(p.template, p.thing))
+    template(p.template).prompt.replace("{count}", size.count).replace("{thing}", template_thing(p.template, p.thing).text)
 }

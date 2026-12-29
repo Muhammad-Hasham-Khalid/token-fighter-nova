@@ -1,14 +1,45 @@
-/// The background: a street at sunset.
+/// The background: a street at sunset, and the rain that falls on it in some matches.
 namespace web
 
 const STAGE_SCALE: i64 = 2
-/// In a match the prompts cover the lower half, so the street moves up.
-pub const MATCH_STAGE_Y: i64 = -122
+pub const STAGE_Y: i64 = -4
+const DROPS: u64 = 90
+const DROP_SPEED: f64 = 900.0
+/// Rain falls a little to the left.
+const DROP_SLANT: f64 = 0.22
+const DROP_RUN: f64 = 620.0
+const SPLASHES: u64 = 26
+const SPLASH_SECONDS: f64 = 0.45
 
-pub fn draw_stage(mut c: Canvas, y: i64) { c.picture(STAGE_REGION, 0, y, Look.plain(STAGE_SCALE)) }
-
-/// Edges that a shaking picture moves into view.
-pub fn draw_match_stage(mut c: Canvas) {
+/// Edges that a shaking picture moves into view are dark.
+pub fn draw_stage(mut c: Canvas) {
     c.rect(-16, -16, WIDTH + 32, HEIGHT + 32, INK)
-    draw_stage(mut c, MATCH_STAGE_Y)
+    c.picture(STAGE_REGION, 0, STAGE_Y, Look.plain(STAGE_SCALE))
+}
+
+/// A number from 0 to 1 that is always the same for the same `index`.
+pub fn scatter(index: u64) -> f64 { (std.rand.splitmix_mix(index) >> 40).to_f64() / 16777216.0 }
+
+/// Everything gets darker, so the drops stand out.
+pub fn draw_rain(mut c: Canvas, clock: f64) {
+    c.shade(0, 0, WIDTH, HEIGHT, NIGHT, 70)
+    for i in 0..DROPS {
+        let fall = std.f64.fract(scatter(i) + clock * DROP_SPEED / DROP_RUN) * DROP_RUN
+        let x = scatter(i + 1000) * 1100.0 - fall * DROP_SLANT
+        let length: i64 = if i % 3 == 0 { 18 } else { 11 }
+        let top = fall.to_i64() - 40
+        c.shade(x.to_i64(), top, 2, length / 2, 0xbfd4ff, 130)
+        c.shade(x.to_i64() - 2, top + length / 2, 2, length / 2, 0xbfd4ff, 130)
+    }
+    for i in 0..SPLASHES {
+        let beat = clock / SPLASH_SECONDS + scatter(i + 2000)
+        let turn = beat.to_u64()
+        let age = std.f64.fract(beat)
+        let x = (scatter(turn * 100 + i) * WIDTH.to_f64()).to_i64()
+        let y = FLOOR_Y - 14 + (scatter(turn * 100 + i + 50) * 78.0).to_i64()
+        let reach = 2 + (age * 8.0).to_i64()
+        let opacity = amount((1.0 - age) * 0.6)
+        c.shade(x - reach, y - (age * 6.0).to_i64(), 2, 2, 0xbfd4ff, opacity)
+        c.shade(x + reach, y - (age * 6.0).to_i64(), 2, 2, 0xbfd4ff, opacity)
+    }
 }

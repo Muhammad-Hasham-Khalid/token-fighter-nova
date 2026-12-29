@@ -12,36 +12,42 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from draw_effects import EFFECT_FRAMES, effect_frames
-
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "art"
 ATLAS_WIDTH = 1024
 GAP = 1
+# The energy sign, one character for each pixel.
+BOLT = """
+.....##
+....##.
+...##..
+..####.
+.#####.
+...##..
+..##...
+.##....
+##.....
+"""
 
-# In the order of engine/data/fighters.json: folder, scale on the screen, frame count of idle.
+# In the order of engine/data/fighters.json: folder, scale on the screen, frame count of idle, then
+# the first move and the finisher, each with the frame in which it hits.
 FIGHTERS = [
-    ("martial-hero", 3, 8),
-    ("evil-wizard-3", 3, 10),
-    ("martial-hero-2", 3, 4),
-    ("martial-hero-3", 4, 10),
-    ("huntress-2", 4, 10),
-    ("evil-wizard", 3, 8),
-    ("fantasy-warrior", 3, 10),
-    ("hero-knight-2", 4, 11),
-    ("huntress", 4, 8),
-    ("medieval-king-pack", 2, 6),
-    ("hero-knight", 3, 11),
-    ("wizard-pack", 2, 6),
+    ("martial-hero", 3, 8, ("attack1", 4), ("attack2", 4)),
+    ("evil-wizard-3", 3, 10, ("attack", 8), ("attack", 8)),
+    ("martial-hero-2", 3, 4, ("attack1", 2), ("attack2", 2)),
+    ("martial-hero-3", 4, 10, ("attack1", 4), ("attack2", 3)),
+    ("huntress-2", 4, 10, ("attack", 4), ("attack", 4)),
+    ("evil-wizard", 3, 8, ("attack", 4), ("attack", 4)),
+    ("fantasy-warrior", 3, 10, ("attack1", 4), ("attack3", 4)),
+    ("hero-knight-2", 4, 11, ("attack", 4), ("attack", 4)),
+    ("huntress", 4, 8, ("attack1", 3), ("attack2", 3)),
+    ("medieval-king-pack", 2, 6, ("attack1", 3), ("attack2", 3)),
+    ("hero-knight", 3, 11, ("attack1", 3), ("attack2", 3)),
+    ("wizard-pack", 2, 6, ("attack1", 4), ("attack2", 5)),
 ]
-# The order of the Action enum in web/sprite.blood. The first file that exists is used.
-ACTIONS = [
-    ["idle"],
-    ["attack1", "attack"],
-    ["attack2", "attack1", "attack"],
-    ["takehit", "gethit", "hit"],
-    ["death"],
-]
+# The names of the other actions in the packs. The first file that exists is used.
+HURT = ["takehit", "gethit", "hit"]
+RUN = ["run", "move"]
 # The order of the Font enum in web/font.blood.
 FONTS = [
     ("BarlowSemiCondensed-SemiBold.ttf", 17),
@@ -50,7 +56,7 @@ FONTS = [
     ("Bangers-Regular.ttf", 44),
     ("Bangers-Regular.ttf", 72),
     ("Bangers-Regular.ttf", 112),
-    ("BarlowSemiCondensed-SemiBold.ttf", 13),
+    ("BarlowSemiCondensed-SemiBold.ttf", 15),
 ]
 FIRST_CHARACTER, LAST_CHARACTER = 32, 126
 STAGE_CROP = (96, 0, 576, 272)
@@ -99,22 +105,41 @@ def feet(frames):
     return left + (lowest[0] + lowest[2]) // 2, bottom
 
 
-def bake_fighter(packer, folder, idle_count, frames_out, actions_out):
+def first_file(base, names):
+    return next(base / f"{name}.png" for name in names if (base / f"{name}.png").exists())
+
+
+def bake_fighter(packer, fighter, frames_out, actions_out):
+    """Returns the frame of both hits, and how far each one reaches on the screen."""
+    folder, scale, idle_count, first, finisher = fighter
     base = ART / "fighters" / folder
     idle = Image.open(base / "idle.png")
     frame_width = idle.width // idle_count
     anchor_x, anchor_y = feet(cut_frames(base / "idle.png", frame_width))
-    for names in ACTIONS:
-        path = next(base / f"{name}.png" for name in names if (base / f"{name}.png").exists())
+    # The order of the Action enum in web/sprite.blood.
+    actions = [["idle"], [first[0]], [finisher[0]], HURT, ["death"], RUN]
+    reaches = {}
+    for index, names in enumerate(actions):
         start = len(frames_out)
-        for frame in cut_frames(path, frame_width):
+        for frame in cut_frames(first_file(base, names), frame_width):
             box = frame.getbbox()
             if box is None:
                 continue
-            picture = packer.add(frame.crop(box))
-            frames_out.append((picture, box[0] - anchor_x, box[1] - anchor_y))
+            number = len(frames_out) - start
+            reaches[index, number] = (box[2] - anchor_x) * scale
+            frames_out.append((packer.add(frame.crop(box)), box[0] - anchor_x, box[1] - anchor_y))
         actions_out.append((start, len(frames_out) - start))
-    return idle.crop((0, 0, frame_width, idle.height)).getbbox()
+    return first[1], finisher[1], reaches[1, first[1]], reaches[2, finisher[1]]
+
+
+def bake_bolt(packer):
+    rows = BOLT.split()
+    picture = Image.new("RGBA", (len(rows[0]), len(rows)))
+    for y, row in enumerate(rows):
+        for x, mark in enumerate(row):
+            if mark == "#":
+                picture.putpixel((x, y), (255, 255, 255, 255))
+    return packer.add(picture)
 
 
 def bake_font(packer, name, size, glyphs_out):
@@ -131,7 +156,7 @@ def bake_font(packer, name, size, glyphs_out):
         glyph = Image.new("RGBA", mask.size, (255, 255, 255, 0))
         glyph.putalpha(mask)
         glyphs_out.append((packer.add(glyph), left, top, advance))
-    return sum(font.getmetrics())
+    return sum(font.getmetrics()), font.getmetrics()[0]
 
 
 def bake_stage(packer):
@@ -156,10 +181,11 @@ def main():
     packer = Packer()
     frames, actions, glyphs = [], [], []
     stage = bake_stage(packer)
-    for folder, _, idle_count in FIGHTERS:
-        bake_fighter(packer, folder, idle_count, frames, actions)
-    heights = [bake_font(packer, name, size, glyphs) for name, size in FONTS]
-    effects = [packer.add(picture) for picture in effect_frames()]
+    strikes = [bake_fighter(packer, fighter, frames, actions) for fighter in FIGHTERS]
+    measures = [bake_font(packer, name, size, glyphs) for name, size in FONTS]
+    bolt = bake_bolt(packer)
+    arrow = Image.open(ART / "effects/arrow.png").convert("RGBA")
+    arrow = packer.add(arrow.crop(arrow.getbbox()))
     atlas, places = packer.pack()
 
     def region(index):
@@ -179,17 +205,21 @@ def main():
         "/// Where the stage is: x, y, width, height.\n"
         f"pub const STAGE_REGION: [i64; 4] = [{', '.join(map(str, region(stage)))}]\n\n"
         "/// The size of a sprite pixel for each fighter.\n"
-        f"pub const FIGHTER_SCALES: [i64; {len(FIGHTERS)}] = [{', '.join(str(s) for _, s, _ in FIGHTERS)}]\n\n"
-        "/// The line height of each font.\n"
-        f"pub const FONT_HEIGHTS: [i64; {len(FONTS)}] = [{', '.join(map(str, heights))}]\n\n"
+        f"pub const FIGHTER_SCALES: [i64; {len(FIGHTERS)}] = [{', '.join(str(fighter[1]) for fighter in FIGHTERS)}]\n\n"
+        "/// The size, the line height and the place of the base line of each font.\n"
+        f"pub const FONT_SIZES: [i64; {len(FONTS)}] = [{', '.join(str(size) for _, size in FONTS)}]\n"
+        f"pub const FONT_HEIGHTS: [i64; {len(FONTS)}] = [{', '.join(str(height) for height, _ in measures)}]\n"
+        f"pub const FONT_BASES: [i64; {len(FONTS)}] = [{', '.join(str(base) for _, base in measures)}]\n\n"
         "/// First frame and frame count, for each action of each fighter.\n"
         + table("ACTIONS", "u64", actions)
         + "/// Atlas x, y, width, height, then the offset from the feet.\n"
         + table("FRAMES", "i64", frame_rows)
-        + "/// Frames of each effect picture. Shots come first, then motes, in the order of the fighters.\n"
-        + f"pub const EFFECT_FRAMES: u64 = {EFFECT_FRAMES}\n\n"
-        + "/// Atlas x, y, width, height. The last one is the energy sign.\n"
-        + table("EFFECTS", "i64", [region(picture) for picture in effects])
+        + "/// For each fighter the frame in which the first move and the finisher hit, then how far each\n"
+        + "/// of them reaches from the feet on the screen.\n"
+        + table("STRIKES", "i64", strikes)
+        + "/// The energy sign and the arrow of the archer: x, y, width, height.\n"
+        + f"pub const BOLT: [i64; 4] = [{', '.join(map(str, region(bolt)))}]\n"
+        + f"pub const ARROW: [i64; 4] = [{', '.join(map(str, region(arrow)))}]\n\n"
         + "/// Atlas x, y, width, height, then the offset from the pen and the advance.\n"
         + table("GLYPHS", "i64", glyph_rows).rstrip()
         + "\n"

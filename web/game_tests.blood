@@ -2,9 +2,9 @@ namespace web
 
 const FRAME: f64 = 0.05
 const ALL_UNLOCKED: u64 = 4500
-/// All keys of a side after its first one.
-const LETTERS_WASED: [u8; 5] = b"WASED"
-const LETTERS_IJKOL: [u8; 5] = b"IJKOL"
+/// All keys of a side that make a pick. The last place of the queue is empty at first.
+const PICKS_LEFT: [u8; 7] = b"12345QW"
+const PICKS_RIGHT: [u8; 7] = b"7890-UI"
 
 priv fn run(mut g: Game, seconds: f64) {
     let frames = std.f64.round(seconds / FRAME).to_u64()
@@ -58,14 +58,13 @@ priv fn heard(mut g: Game) -> Vec<u32> {
     codes
 }
 
-/// The picture and the sounds a moment after one player pressed a key and nobody else did.
-priv fn picture_after(letter: u8) -> (Vec<u32>, Vec<u32>) {
+/// The picture and the sounds a moment after one player pressed these keys and nobody else did.
+priv fn picture_after(keys: [u8]) -> (Vec<u32>, Vec<u32>) {
     let g = local_match(3)
     load_test_atlas(mut g)
-    g.bout.sides[0].energy = engine.MAX_ENERGY
-    g.bout.sides[1].energy = engine.MAX_ENERGY
+    for side in 0u64..2 { g.bout.sides[side].energy = engine.MAX_ENERGY }
     let _ = heard(mut g)
-    g.press(key(letter))
+    for letter in keys { g.press(key(letter)) }
     run(mut g, 1.0)
     let sounds = heard(mut g)
     (picture(mut g), sounds)
@@ -76,49 +75,71 @@ test "the title leads to a match for two players" {
     assert g.screen == .Pick && g.mode == .TwoPlayers && g.fighters[1] == 1
 }
 
-test "neither the picture nor the sound gives a pick away, for either player" {
-    let first = picture_after('Q')
-    for letter in LETTERS_WASED { assert picture_after(letter) == first }
-    let second = picture_after('U')
-    for letter in LETTERS_IJKOL { assert picture_after(letter) == second }
-    assert first != second
+test "neither the picture nor the sound gives a pick away, for either player, also not thinking mode" {
+    let first = picture_after(b"1")
+    for letter in PICKS_LEFT { assert picture_after([letter]) == first }
+    assert picture_after(b"E1") == first
+    let second = picture_after(b"7")
+    for letter in PICKS_RIGHT { assert picture_after([letter]) == second }
+    assert picture_after(b"O7") == second && first != second
 }
 
 test "only the first pick of a round counts" {
     let g = local_match(1)
-    g.press(key('E'))
     g.press(key('Q'))
+    g.press(key('1'))
     assert g.picks[0] == .Some(.Guard)
 }
 
 test "each key and each box does its own action" {
-    let expected: [engine.Pick; 6] = [.Slot(0), .Slot(1), .Slot(2), .Slot(3), .Guard, .Nothing]
-    let boxes = [
-        prompt_region(0, 0), prompt_region(0, 1), prompt_region(0, 2), prompt_region(0, 3), guard_region(0), rest_region(0),
-    ]
-    for i in 0u64..6 {
+    let expected: [engine.Pick; 8] = [.Slot(0), .Slot(1), .Slot(2), .Slot(3), .Slot(4), .Slot(5), .Guard, .Nothing]
+    for i in 0u64..8 {
+        let box = if i < engine.QUEUE_SIZE { prompt_region(0, i) } else if i == GUARD_KEY { guard_region(0) } else { rest_region(0) }
         let typed = local_match(1)
+        let tapped = computer_match(1, 1)
+        for side in 0u64..2 {
+            // One rest later the queue is full.
+            typed.press(SIDE_KEYS[side][REST_KEY])
+            typed.bout.sides[side].energy = engine.MAX_ENERGY
+        }
+        while typed.bout.round == 1 || typed.screen != .Pick { typed.advance(FRAME) }
+        tapped.bout = typed.bout
         for side in 0u64..2 {
             typed.press(SIDE_KEYS[side][i])
             assert typed.picks[side] == .Some(expected[i])
         }
-        let tapped = computer_match(1, 1)
-        tapped.tap(boxes[i].x + 5, boxes[i].y + 5)
+        tapped.tap(box.x + 5, box.y + 5)
         assert tapped.picks[0] == .Some(expected[i])
     }
+}
+
+test "the key and the box of thinking mode change the next prompt, and only with enough energy" {
+    let g = computer_match(1, 1)
+    let box = thinking_region(0)
+    g.press(key('E'))
+    assert !g.is_thinking[0]
+    g.bout.sides[0].energy = engine.MAX_ENERGY
+    g.press(key('E'))
+    assert g.is_thinking[0]
+    g.tap(box.x + 5, box.y + 5)
+    assert !g.is_thinking[0]
+    g.press(key('E'))
+    g.press(key('1'))
+    assert g.picks[0] == .Some(.Think(0))
 }
 
 test "without energy no prompt can be picked" {
     let g = local_match(1)
     g.bout.sides[0].energy = 0
     let _ = heard(mut g)
-    g.press(key('Q'))
+    g.press(key('1'))
     assert g.picks[0].is_none() && heard(mut g) == [Sound.Denied.code(0)]
 }
 
 test "a player who waits too long does nothing" {
     let g = local_match(1)
-    g.press(key('Q'))
+    g.bout.sides[0].energy = engine.MAX_ENERGY
+    g.press(key('1'))
     run(mut g, PICK_SECONDS + 0.2)
     let .Some(scene) = g.scene else { assert false; return }
     let report = scene.report
@@ -135,14 +156,15 @@ test "a tap does nothing in a match for two players, because the other one would
 
 test "a player cannot pick for the computer" {
     let g = computer_match(1, 1)
-    for letter in LETTERS_IJKOL { g.press(key(letter)) }
+    for letter in PICKS_RIGHT { g.press(key(letter)) }
     assert g.picks[1].is_none()
 }
 
 test "health on the screen stays as it was until a hit lands" {
     let g = local_match(1)
-    g.press(key('Q'))
-    g.press(key('U'))
+    for side in 0u64..2 { g.bout.sides[side].energy = engine.MAX_ENERGY }
+    g.press(key('1'))
+    g.press(key('7'))
     run(mut g, 0.6)
     let .Some(scene) = g.scene else { assert false; return }
     let is_hurt = false
@@ -158,7 +180,7 @@ test "two people can play a full match with the keyboard and start again" (seed:
     let g = local_match(seed)
     let frames: u64 = 0
     while g.screen != .Ending && frames < 20000 {
-        for letter in b"SAQDKJUL" { g.press(key(letter)) }
+        for letter in b"4321W0987I" { g.press(key(letter)) }
         g.advance(FRAME)
         frames += 1
     }
@@ -174,10 +196,9 @@ priv fn match_seconds(seed: u64, seconds: f64) -> f64 {
     let start = g.time
     while g.screen != .Ending {
         if g.screen == .Pick && g.clock >= seconds && g.picks[0].is_none() {
-            let choice = (std.rand.splitmix_mix(seed * 100 + g.bout.round) % 6)
-            let letters: [u8; 6] = ['Q', 'W', 'A', 'S', 'E', 'D']
-            g.press(key(letters[choice]))
-            g.press(key('D'))
+            let choice = std.rand.splitmix_mix(seed * 100 + g.bout.round) % 7
+            g.press(key(PICKS_LEFT[choice]))
+            g.press(key('W'))
         }
         g.advance(FRAME)
     }
@@ -213,7 +234,7 @@ test "Training has no time limit and gives no XP" {
     run(mut g, PICK_SECONDS * 3.0)
     assert g.screen == .Pick && g.mode == .Training
     while g.screen != .Ending {
-        g.press(key('D'))
+        g.press(key('W'))
         g.advance(FRAME)
     }
     assert g.xp == 0 && g.gained_xp == 0
@@ -222,7 +243,7 @@ test "Training has no time limit and gives no XP" {
 test "a match against the computer gives XP, also after a loss" {
     let g = computer_match(1, 2)
     while g.screen != .Ending {
-        g.press(key('D'))
+        g.press(key('W'))
         g.advance(FRAME)
     }
     assert g.xp == engine.match_xp(g.bout.outcome, .Hard) && g.xp > 0
@@ -231,8 +252,9 @@ test "a match against the computer gives XP, also after a loss" {
 test "a match for two players gives no XP" {
     let g = local_match(1)
     g.bout.sides[1].hp = 0.1
-    g.press(key('Q'))
-    g.press(key('L'))
+    g.bout.sides[0].energy = engine.MAX_ENERGY
+    g.press(key('1'))
+    g.press(key('I'))
     while g.screen != .Ending { g.advance(FRAME) }
     assert g.xp == 0
 }
@@ -258,7 +280,7 @@ test "the match that reaches level 2 shows its new fighter" {
     open_mode(mut g, 1)
     g.press(KEY_ENTER)
     while g.screen != .Ending {
-        g.press(key('D'))
+        g.press(key('W'))
         g.advance(FRAME)
     }
     assert g.new_fighter() == .Some(3)
@@ -266,18 +288,18 @@ test "the match that reaches level 2 shows its new fighter" {
 
 test "a skill that turns on gets its own moment, once" {
     let g = local_match(1)
-    g.bout.sides[1].hp = 40.5
+    g.bout.sides[1].hp = engine.fighter(1).hp * (engine.OVERCLOCK_SHARE + 0.01)
     g.bout.sides[0].energy = engine.MAX_ENERGY
     g.before = g.bout
-    g.press(key('Q'))
-    g.press(key('L'))
+    g.press(key('1'))
+    g.press(key('I'))
     run(mut g, 0.6)
     let .Some(first) = g.scene else { assert false; return }
     assert first.is_waking == [false, true]
     assert first.seconds() == first.fight_seconds() + OVERCLOCK_SECONDS
     while g.screen != .Pick { g.advance(FRAME) }
-    g.press(key('D'))
-    g.press(key('L'))
+    g.press(key('W'))
+    g.press(key('I'))
     run(mut g, 0.6)
     let .Some(second) = g.scene else { assert false; return }
     assert second.is_waking == [false, false]
@@ -304,6 +326,7 @@ test "without shake a large hit does not move the picture" {
 /// A round with these picks that is ready to be shown.
 priv fn scene_of(seed: u64, fighters: [u64; 2], picks: [engine.Pick; 2]) -> Scene {
     let before = engine.Match.new(seed, fighters)
+    for side in 0u64..2 { before.sides[side].energy = engine.MAX_ENERGY }
     let after = before
     let report = after.resolve(picks)
     Scene.new(before, report, after)
@@ -337,11 +360,6 @@ test "every fighter has its own voice and its own attack sounds" {
     }
 }
 
-test "the size of a shot grows with the tokens" {
-    assert shot_size(5.0) == 1 && shot_size(60000.0) == 5
-    assert shot_size(1000.0) < shot_size(20000.0)
-}
-
 /// A match in which the computer plays both sides, with a locked fighter against the first one.
 priv fn watched_match(seed: u64) -> Game {
     let g = Game.new(seed, 0, 0)
@@ -366,7 +384,7 @@ test "AI vs AI lets you pick both models, also locked ones, and plays to the end
 test "nobody can pick for a model in AI vs AI" {
     let g = watched_match(1)
     run(mut g, INTRO_SECONDS + FRAME)
-    for letter in b"QWASEDUIJKOL" { g.press(key(letter)) }
+    for letter in b"123QWE789UIO" { g.press(key(letter)) }
     let box = prompt_region(0, 0)
     g.tap(box.x + 5, box.y + 5)
     assert g.screen == .Pick && g.picks[0].is_none() && g.picks[1].is_none()
@@ -386,4 +404,98 @@ test "the token counter is heard once in a round with a prompt, and never withou
     assert count_cues([.Slot(0), .Slot(1)]) == 1
     assert count_cues([.Guard, .Slot(1)]) == 1
     assert count_cues([.Guard, .Nothing]) == 0
+}
+
+test "the page with the rules opens from the menu and closes again" {
+    let g = Game.new(1, 0, 0)
+    open_mode(mut g, 6)
+    assert g.screen == .Guide
+    g.press(KEY_ENTER)
+    assert g.screen == .Title
+    let entry = menu_region(6)
+    g.tap(entry.x + 5, entry.y + 5)
+    let exit = guide_exit_region()
+    g.tap(exit.x + 5, exit.y + 5)
+    assert g.screen == .Title
+}
+
+test "a cut shows the old screen first and is gone after half a second" {
+    let g = Game.new(1, 0, 0)
+    let title = picture(mut g)
+    open_mode(mut g, 6)
+    assert heard(mut g).contains(Sound.Slash.code(0)) && g.leaving.is_some()
+    assert picture(mut g) == title
+    run(mut g, CUT_OPEN_SECONDS + FRAME)
+    assert g.leaving.is_none() && picture(mut g) != title
+}
+
+test "each place has its own background sound, and none while muted" {
+    let g = Game.new(1, 0, 0)
+    assert g.ambience() == 1
+    g.press(key('M'))
+    assert g.ambience() == 0
+    let fights = [local_match(seed).ambience() for seed in 0u64..20]
+    assert fights.contains(2) && fights.contains(3) && !fights.contains(1)
+}
+
+/// The words of all sharp texts of a picture, one after the other.
+priv fn sharp_words(mut g: Game) -> str {
+    let _ = picture(mut g)
+    let numbers: Vec<u32> = Vec.filled(8192, 0)
+    let count = g.canvas.present_texts(mut numbers)
+    let words = ""
+    let place: u64 = 0
+    for _ in 0..count {
+        let length = numbers[place + 5].to_u64()
+        for i in 0..length { words.push_byte(numbers[place + 6 + i].to_u8() & 127) }
+        words.push_byte(10)
+        place += 6 + length
+    }
+    words
+}
+
+test "the browser gets all texts for reading, and the rules are only in the guide" {
+    let g = local_match(1)
+    load_test_atlas(mut g)
+    g.canvas.has_sharp_text = true
+    run(mut g, 0.5)
+    let words = sharp_words(mut g)
+    assert words.contains("PROMPTS 5 OF 6") && words.contains("GUARD") && !words.contains("more tokens")
+    g.press(key('1'))
+    let covered = sharp_words(mut g)
+    assert covered.len() < words.len()
+}
+
+test "the frame that hits is on the screen when a hit lands, close to the target" {
+    for id in 0..engine.FIGHTER_COUNT {
+        let scene = scene_of(1, [id, 1], [.Slot(0), .Nothing])
+        let stance = scene.stance(0, IMPACT_AT)
+        assert stance.action == scene.last_move(0) && stance.clock == 0.0 && stance.facing == 1
+        assert FIGHTER_X[1] - stance.x == striking_distance(id, stance.action)
+    }
+}
+
+/// The farthest that a fighter moves between two moments of a round.
+priv fn largest_step(scene: Scene, side: u64) -> i64 {
+    let most: i64 = 0
+    let last = scene.stance(side, 0.0).x
+    for frame in 1u64..420 {
+        let x = scene.stance(side, frame.to_f64() / 60.0).x
+        most = std.num.max(most, (if x > last { x - last } else { last - x }))
+        last = x
+    }
+    most
+}
+
+test "fighters run and never jump from one place to another, and end where they started" {
+    let plans: [[engine.Pick; 2]; 4] = [[.Slot(0), .Slot(1)], [.Slot(0), .Guard], [.Nothing, .Slot(0)], [.Slot(2), .Slot(0)]]
+    for id in 0..engine.FIGHTER_COUNT {
+        for picks in plans {
+            let scene = scene_of(id, [id, (id + 5) % engine.FIGHTER_COUNT], picks)
+            for side in 0u64..2 {
+                assert largest_step(scene, side) <= 40
+                assert scene.stance(side, scene.fight_seconds()).x == FIGHTER_X[side]
+            }
+        }
+    }
 }

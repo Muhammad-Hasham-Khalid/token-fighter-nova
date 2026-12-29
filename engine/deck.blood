@@ -26,21 +26,14 @@ priv fn shuffled_bag(seed: u64, side: u64, bag: u64) -> Vec<u64> {
     order
 }
 
-/// The hand of a side in a round. It depends only on the seed, so a server can check it.
-/// Every hand comes from one bag, so its prompts are all different.
-pub fn hand_at(seed: u64, side: u64, round: u64) -> [Prompt; 4] {
-    let hands_in_bag = TEMPLATE_COUNT / HAND_SIZE
-    let order = shuffled_bag(seed, side, (round - 1) / hands_in_bag)
-    let first = (round - 1) % hands_in_bag * HAND_SIZE
-    let rng = round_rng(seed, round, DETAIL_STREAM + side)
-    let blank = Prompt { template: 0, variant: 0, thing: 0 }
-    let hand = [blank, blank, blank, blank]
-    for slot in 0..HAND_SIZE {
-        let id = order[first + slot]
-        let shape = template(id)
-        let variant = rng.below(shape.variant_count)
-        let thing = if shape.thing_count == 0 { 0 } else { rng.below(shape.thing_count) }
-        hand[slot] = Prompt { template: id, variant, thing }
-    }
-    hand
+/// The prompt that drops as number `number` (from 0) for a side. It depends only on the seed, so a
+/// server can check it.
+pub fn prompt_at(seed: u64, side: u64, number: u64) -> Prompt {
+    let order = shuffled_bag(seed, side, number / TEMPLATE_COUNT)
+    let id = order[number % TEMPLATE_COUNT]
+    let rng = round_rng(seed, number, DETAIL_STREAM + side)
+    let shape = template(id)
+    let variant = rng.below(shape.variant_count)
+    let thing = if shape.thing_count == 0 { 0 } else { rng.below(shape.thing_count) }
+    Prompt { template: id, variant, thing }
 }

@@ -1,11 +1,11 @@
 namespace engine
 
 priv fn rival(skill: Skill) -> Fighter {
-    Fighter { name: "rival", hp: 100.0, index: 61.0, kilo_tokens: 47.0, price: 7.3, unlock: 1, skill }
+    Fighter { name: "rival", hp: 100.0, context: 1000.0, index: 61.0, kilo_tokens: 47.0, price: 7.3, unlock: 1, skill }
 }
 
 priv fn acts(kind: Kind, tokens: f64) -> Attack {
-    Attack { fighter: rival(.OpenSource), kind, tokens, is_right: true, is_cut_off: false, is_overclocked: false }
+    Attack { fighter: rival(.OpenSource), kind, tokens, is_right: true, is_thinking: false, is_overclocked: false }
 }
 
 priv fn sends(tokens: f64) -> Attack { acts(.Prompt, tokens) }
@@ -18,7 +18,10 @@ priv fn is_near(a: f64, b: f64) -> bool { std.f64.abs(a - b) < 0.0001 }
 /// Damage of `me` with a skill, as a share of the damage without it.
 priv fn gain(me: Attack, foe: Attack, skill: Skill) -> f64 { damage(overclocked(me, skill), foe) / damage(me, foe) }
 
-const POEM: Card = Card { is_hard: false, answer: 25.0, thinking: 900.0 }
+/// The prompt fixes the length of the first one and leaves that of the second one open.
+const POEM: Card = Card { is_hard: false, freedom: 0.0, answer: 25.0, thinking: 900.0 }
+const ESSAY: Card = Card { is_hard: false, freedom: 1.0, answer: 2000.0, thinking: 900.0 }
+const THINKING: Mode = Mode { is_thinking: true, is_overclocked: false }
 
 test "the answer with more tokens wins the clash and the other one does nothing" {
     assert damage(sends(3000.0), sends(2999.0)) > 0.0
@@ -41,41 +44,21 @@ test "Guard and Nothing never do damage" {
     }
 }
 
-test "a wrong answer keeps 40% of its hit and a cut-off one half" {
+test "a wrong answer keeps 40% of its hit" {
     let hit = sends(8000.0)
     let nothing = acts(.Nothing, 0.0)
     assert is_near(damage(Attack { is_right: false, ..hit }, nothing) / damage(hit, nothing), 0.4)
-    assert is_near(damage(Attack { is_cut_off: true, ..hit }, nothing) / damage(hit, nothing), 0.5)
 }
 
 test "a wrong answer still wins a clash by its size" {
     assert damage(Attack { is_right: false, ..sends(9000.0) }, sends(4000.0)) > 0.0
 }
 
-test "more tokens burn more energy, and energy pays for the tokens it says" {
-    for id in 0..FIGHTER_COUNT {
-        let me = fighter(id)
-        let last: u64 = 0
-        for tokens in [100.0f64, 1000.0, 5000.0, 20000.0, 60000.0] {
-            let energy = me.energy_for(tokens)
-            assert energy >= last && energy >= 1
-            last = energy
-        }
-        for energy in 1..=MAX_ENERGY { assert me.energy_for(me.tokens_within(energy)) == energy }
-    }
-}
-
-test "a talkative fighter makes more tokens from the same prompt" {
-    let quiet = Fighter { kilo_tokens: 17.0, ..rival(.Volta) }
-    let loud = Fighter { kilo_tokens: 279.0, ..rival(.Volta) }
-    assert loud.tokens(POEM, 1.0, false) > quiet.tokens(POEM, 1.0, false) * 1.5
-}
-
 test "a clever fighter is right more often, and everyone finds hard prompts harder" {
     let clever = rival(.Volta)
     let simple = Fighter { index: 19.0, ..clever }
-    for is_hard in [true, false] { assert clever.chance_right(is_hard) > simple.chance_right(is_hard) }
-    assert simple.chance_right(false) > simple.chance_right(true)
+    for is_hard in [true, false] { assert clever.chance_right(is_hard, QUICK) > simple.chance_right(is_hard, QUICK) }
+    assert simple.chance_right(false, QUICK) > simple.chance_right(true, QUICK)
 }
 
 test "5-7-5 doubles the hit of a small answer only" {
@@ -107,17 +90,56 @@ test "Volta lands half a hit after a lost clash" {
     assert is_near(damage(small, sends(8000.0)), small.raw_damage() / 2.0)
 }
 
-test "Long Decode hits at full strength when it is cut off" {
-    let cut = Attack { is_cut_off: true, ..sends(5000.0) }
-    assert is_near(gain(cut, acts(.Nothing, 0.0), .LongDecode), 2.0)
+test "a skill does nothing before Overclock" {
+    let calm = Attack { is_overclocked: false, ..overclocked(sends(1000.0), .FiveSevenFive) }
+    assert damage(calm, acts(.Nothing, 0.0)) == damage(sends(1000.0), acts(.Nothing, 0.0))
+}
+
+test "a talkative fighter writes more when the length is open, and as much as asked when it is not" {
+    let quiet = Fighter { kilo_tokens: 17.0, ..rival(.Volta) }
+    let loud = Fighter { kilo_tokens: 279.0, ..rival(.Volta) }
+    assert loud.estimate(ESSAY, QUICK).answer > quiet.estimate(ESSAY, QUICK).answer * 1.5
+    assert loud.estimate(POEM, QUICK).answer == 25.0 && quiet.estimate(POEM, QUICK).answer == 25.0
+    assert loud.estimate(POEM, QUICK).thinking > quiet.estimate(POEM, QUICK).thinking
+}
+
+test "thinking mode makes four times the thinking and half of the mistakes, and leaves the answer alone" {
+    let me = rival(.Volta)
+    let quick = me.estimate(ESSAY, QUICK)
+    let slow = me.estimate(ESSAY, THINKING)
+    assert is_near(slow.thinking / quick.thinking, 4.0) && slow.answer == quick.answer
+    assert is_near(1.0 - me.chance_right(true, THINKING), (1.0 - me.chance_right(true, QUICK)) / 2.0)
+}
+
+test "the real tokens stay close to the estimate, closest when the prompt fixes the length" {
+    let estimate = Tokens { answer: 1000.0, thinking: 1000.0 }
+    assert is_near(estimate.rolled(0.0, 1.0, 0.0).answer, 1060.0)
+    assert is_near(estimate.rolled(1.0, -1.0, 0.0).answer, 700.0)
+    assert is_near(estimate.rolled(0.0, 0.0, 1.0).thinking, 1300.0)
+}
+
+test "a prompt that asks for a longer answer needs more energy, and hidden thinking needs none" {
+    for id in 0..FIGHTER_COUNT {
+        let me = fighter(id)
+        let last: u64 = 0
+        for answer in [20.0f64, 1000.0, 5000.0, 16000.0] {
+            let energy = me.energy_for(Card { answer, ..POEM })
+            assert energy >= last && energy >= 1 && energy <= MAX_ENERGY
+            assert me.energy_for(Card { answer, thinking: 9000.0, ..POEM }) == energy
+            last = energy
+        }
+        assert last > me.energy_for(POEM)
+    }
+}
+
+test "Long Decode thinks for free, once it is on" {
+    assert rival(.LongDecode).think_cost(true) == 0
+    assert rival(.LongDecode).think_cost(false) == THINK_COST && rival(.Volta).think_cost(true) == THINK_COST
 }
 
 test "Epic Saga adds 30% to the thinking, not to the answer" {
     let me = rival(.EpicSaga)
-    assert is_near(me.tokens(POEM, 1.0, true) - me.tokens(POEM, 1.0, false), 900.0 * 0.3)
-}
-
-test "a skill does nothing before Overclock" {
-    let calm = Attack { is_overclocked: false, ..overclocked(sends(1000.0), .FiveSevenFive) }
-    assert damage(calm, acts(.Nothing, 0.0)) == damage(sends(1000.0), acts(.Nothing, 0.0))
+    let calm = me.estimate(ESSAY, QUICK)
+    let saga = me.estimate(ESSAY, Mode { is_overclocked: true, ..QUICK })
+    assert is_near(saga.thinking / calm.thinking, 1.3) && saga.answer == calm.answer
 }

@@ -1,0 +1,130 @@
+/// Where a fighter is and what it does at each moment of a round. The attacks are the moves that the
+/// sprites came with: run in, first move, finisher, run back.
+namespace web
+
+const HURT_SECONDS: f64 = 0.45
+const PUSH_BACK: f64 = 30.0
+const ARRIVE_EARLY: f64 = 0.16
+const RETURN_AFTER: f64 = 0.62
+const RETURN_SECONDS: f64 = 0.5
+const RECOIL_SECONDS: f64 = 0.4
+/// How long the first move stays before a fighter goes on to the finisher.
+const HOLD_FIRST: f64 = 0.16
+/// A guard keeps the attacker this much farther away, in front of the shield.
+const GUARD_GAP: i64 = 40
+
+@derive(Copy)
+pub struct Stance {
+    pub action: Action
+    pub clock: f64
+    pub x: i64
+    pub facing: i64
+}
+
+pub fn facing_of(side: u64) -> i64 { if side == 0 { 1 } else { -1 } }
+
+/// Where a fighter stands when the first moves meet in the middle.
+priv fn Scene.meeting_x(s: Scene, side: u64) -> i64 {
+    WIDTH / 2 - facing_of(side) * striking_distance(s.fighters[side], .First) * 3 / 5
+}
+
+/// Where the other one is when the last move of `side` lands.
+pub fn Scene.target_x(s: Scene, side: u64) -> i64 {
+    let foe = 1 - side
+    if s.is_clash() { s.meeting_x(foe) } else { FIGHTER_X[foe] }
+}
+
+/// How far from the target `side` stops for a move.
+priv fn Scene.distance(s: Scene, side: u64, move_used: Action) -> i64 {
+    striking_distance(s.fighters[side], move_used) + (if s.report.strikes[1 - side].kind == .Guard { GUARD_GAP } else { 0 })
+}
+
+priv fn Scene.first_x(s: Scene, side: u64) -> i64 {
+    if s.is_clash() { return s.meeting_x(side) }
+    FIGHTER_X[1 - side] - facing_of(side) * s.distance(side, .First)
+}
+
+priv fn Scene.last_x(s: Scene, side: u64) -> i64 {
+    s.target_x(side) - facing_of(side) * s.distance(side, s.last_move(side))
+}
+
+priv fn glide(from: i64, to: i64, start: f64, end: f64, clock: f64) -> i64 {
+    std.f64.round(std.f64.lerp(from.to_f64(), to.to_f64(), std.f64.smoothstep(start, end, clock))).to_i64()
+}
+
+/// A hit throws a fighter back to its own place.
+priv fn Scene.hurt_stance(s: Scene, side: u64, clock: f64) -> Option<Stance> {
+    let since = clock - IMPACT_AT
+    if s.report.strikes[1 - side].damage <= 0.0 || since < 0.0 { return .None }
+    let is_down = s.hp_after[side] <= 0.0
+    if !is_down && since >= HURT_SECONDS { return .None }
+    let from = if s.is_clash() { if s.goes_through(side) { s.last_x(side) } else { s.first_x(side) } } else { FIGHTER_X[side] }
+    let push = PUSH_BACK * std.f64.max(0.0, 1.0 - since / HURT_SECONDS) * std.f64.min(since / 0.06, 1.0)
+    let x = glide(from, FIGHTER_X[side], 0.0, HURT_SECONDS, since) - push.to_i64() * facing_of(side)
+    .Some(Stance { action: if is_down { .Down } else { .Hurt }, clock: since, x, facing: facing_of(side) })
+}
+
+/// A move with its swing and what follows it, or None at any other time.
+priv fn move_stance(fighter: u64, action: Action, x: i64, facing: i64, since_hit: f64) -> Option<Stance> {
+    if since_hit < -swing_seconds(fighter, action) || since_hit >= follow_seconds(fighter, action) { return .None }
+    .Some(Stance { action, clock: since_hit, x, facing })
+}
+
+/// Running, or standing when there is no way to go.
+priv fn on_the_way(x: i64, is_moving: bool, clock: f64, facing: i64) -> Stance {
+    Stance { action: if is_moving { .Run } else { .Idle }, clock, x, facing }
+}
+
+/// One move on a target that waits. A long swing starts on the last steps.
+priv fn Scene.single_stance(s: Scene, side: u64, clock: f64) -> Stance {
+    let facing = facing_of(side)
+    let start = CLASH_AT - 0.35
+    let end = IMPACT_AT - ARRIVE_EARLY
+    let x = glide(FIGHTER_X[side], s.last_x(side), start, end, clock)
+    if move_stance(s.fighters[side], .First, x, facing, clock - IMPACT_AT) is .Some(stance) { return stance }
+    on_the_way(x, clock > start && clock < end, clock, facing)
+}
+
+/// Two moves: into the middle or onto the target, and then the finisher if it goes through.
+priv fn Scene.double_stance(s: Scene, side: u64, clock: f64) -> Stance {
+    let facing = facing_of(side)
+    let fighter = s.fighters[side]
+    let near = s.first_x(side)
+    let there = if s.goes_through(side) { s.last_x(side) } else { near }
+    let end = IMPACT_AT - ARRIVE_EARLY
+    let last_x = glide(near, there, CLASH_AT + HOLD_FIRST, end, clock)
+    if move_stance(fighter, .Finisher, last_x, facing, clock - IMPACT_AT) is .Some(stance) && s.goes_through(side) { return stance }
+    let is_leaving = s.goes_through(side) && clock > CLASH_AT + HOLD_FIRST
+    let first_end = CLASH_AT - ARRIVE_EARLY
+    let first_x = glide(FIGHTER_X[side], near, LAUNCH_AT, first_end, clock)
+    if !is_leaving {
+        if move_stance(fighter, .First, first_x, facing, clock - CLASH_AT) is .Some(stance) { return stance }
+    }
+    if clock < CLASH_AT { return on_the_way(first_x, clock > LAUNCH_AT && clock < first_end, clock, facing) }
+    on_the_way(last_x, is_leaving && near != there && clock < end, clock, facing)
+}
+
+/// After a landed attack a fighter turns around and runs home. After a draw it jumps back.
+priv fn Scene.way_home(s: Scene, side: u64, clock: f64) -> Option<Stance> {
+    let facing = facing_of(side)
+    if s.goes_through(side) {
+        let start = IMPACT_AT + std.f64.max(RETURN_AFTER, follow_seconds(s.fighters[side], s.last_move(side)))
+        if clock < start { return .None }
+        let is_moving = clock < start + RETURN_SECONDS
+        let x = glide(s.last_x(side), FIGHTER_X[side], start, start + RETURN_SECONDS, clock)
+        return .Some(on_the_way(x, is_moving, clock, if is_moving { -facing } else { facing }))
+    }
+    let start = CLASH_AT + RETURN_AFTER
+    if clock < start { return .None }
+    .Some(on_the_way(glide(s.first_x(side), FIGHTER_X[side], start, start + RECOIL_SECONDS, clock), false, clock, facing))
+}
+
+pub fn Scene.stance(s: Scene, side: u64, clock: f64) -> Stance {
+    let home = Stance { action: .Idle, clock, x: FIGHTER_X[side], facing: facing_of(side) }
+    if s.hurt_stance(side, clock) is .Some(stance) { return stance }
+    if !s.has_prompt(side) || clock < LAUNCH_AT { return home }
+    // Who was hit is home already.
+    if s.report.strikes[1 - side].damage > 0.0 && clock >= IMPACT_AT { return home }
+    if s.way_home(side, clock) is .Some(stance) { return stance }
+    if s.is_clash() || s.is_combo(side) { s.double_stance(side, clock) } else { s.single_stance(side, clock) }
+}

@@ -1,196 +1,50 @@
-/// The attack of each fighter: what it throws, how that flies and the word for its hit.
-/// More tokens make it larger, so the picture shows who will win a clash.
+/// What is special about the attack of each fighter: its color, its words and how far it reaches.
+/// The moves themselves come with the pictures of the fighter.
 namespace web
-
-/// How a thrown thing gets to its target.
-@derive(Copy, Eq, Show)
-priv enum Path { Straight, Volley, Rain, Roll, Beam, Drop, Weave }
 
 @derive(Copy)
 struct Signature {
-    pub path: Path
     pub color: u32
-    pub short_word: view str
-    pub long_word: view str
+    pub first_word: view str
+    pub last_word: view str
 }
 
-pub const HAND_Y: i64 = 214
-const HAND_REACH: i64 = 74
-const LARGEST_SHOT: f64 = 5.0
-const SMALLEST_TOKENS: f64 = 100.0
-const SIZE_POWER: f64 = 0.28
-const FLICKER_SPEED: f64 = 12.0
-const BURST_SECONDS: f64 = 0.8
-const GLITCH_BANDS: i64 = 6
+/// The one who shoots. Everyone else has to come close.
+pub const ARCHER: u64 = 4
+const ARCHER_DISTANCE: i64 = 230
+/// The part of the reach that is left between two fighters, so a blade goes into the target.
+const REACH_SHARE: f64 = 0.62
+const NEAREST: f64 = 62.0
+const FARTHEST: f64 = 158.0
 
 /// In the order of engine/data/fighters.json.
 priv fn signature(fighter: u64) -> Signature {
     match fighter {
-        0 => Signature { path: .Volley, color: 0x9fe0c4, short_word: "SLICE!", long_word: "TYPHOON!" }
-        1 => Signature { path: .Straight, color: 0xb7b0e6, short_word: "GLOW!", long_word: "MOONFALL!" }
-        2 => Signature { path: .Volley, color: 0x8fb0ff, short_word: "THWIP!", long_word: "THUNK!" }
-        3 => Signature { path: .Roll, color: 0xc98d5e, short_word: "THUD!", long_word: "LANDSLIDE!" }
-        4 => Signature { path: .Rain, color: 0x4fc27a, short_word: "TWANG!", long_word: "DOWNPOUR!" }
-        5 => Signature { path: .Straight, color: 0xff9a2e, short_word: "SIZZLE!", long_word: "SUNBURN!" }
-        6 => Signature { path: .Volley, color: 0xe8405a, short_word: "TOUCHE!", long_word: "BRAVO!" }
-        7 => Signature { path: .Beam, color: 0x38e0ff, short_word: "ZAP!", long_word: "OVERLOAD!" }
-        8 => Signature { path: .Straight, color: 0xf2ead2, short_word: "JAB!", long_word: "HARDBACK!" }
-        9 => Signature { path: .Drop, color: 0xffe27a, short_word: "AHEM!", long_word: "BY DECREE!" }
-        10 => Signature { path: .Straight, color: 0xff7a2a, short_word: "IGNITION!", long_word: "TOUCHDOWN!" }
-        _ => Signature { path: .Weave, color: 0xb98cff, short_word: "POOF!", long_word: "PLOT TWIST!" }
+        0 => Signature { color: 0x9fe0c4, first_word: "SLICE!", last_word: "TYPHOON!" }
+        1 => Signature { color: 0xb98cff, first_word: "HEX!", last_word: "MOONBEAM!" }
+        2 => Signature { color: 0x8fb0ff, first_word: "SLASH!", last_word: "SHADOW CUT!" }
+        3 => Signature { color: 0xe0a070, first_word: "CLEAVE!", last_word: "LANDSLIDE!" }
+        4 => Signature { color: 0x6fd894, first_word: "TWANG!", last_word: "BULLSEYE!" }
+        5 => Signature { color: 0xff9a2e, first_word: "SIZZLE!", last_word: "SUNBURN!" }
+        6 => Signature { color: 0xffd9f0, first_word: "TOUCHE!", last_word: "THUNDERCLAP!" }
+        7 => Signature { color: 0x54d6ff, first_word: "SNIP!", last_word: "DOUBLE CUT!" }
+        8 => Signature { color: 0xf2ead2, first_word: "JAB!", last_word: "THE END!" }
+        9 => Signature { color: 0xffe27a, first_word: "EN GARDE!", last_word: "BY DECREE!" }
+        10 => Signature { color: 0xff7a2a, first_word: "LIFTOFF!", last_word: "TOUCHDOWN!" }
+        _ => Signature { color: 0xd9b0ff, first_word: "POOF!", last_word: "PLOT TWIST!" }
     }
 }
 
 pub fn signature_color(fighter: u64) -> u32 { signature(fighter).color }
 
-pub fn hit_word(fighter: u64, tokens: f64) -> str {
+pub fn hit_word(fighter: u64, move_used: Action) -> str {
     let words = signature(fighter)
-    if tokens >= engine.LONG_ANSWER { words.long_word.to_owned() } else { words.short_word.to_owned() }
+    if move_used == .Finisher { words.last_word.to_owned() } else { words.first_word.to_owned() }
 }
 
-/// How large a shot of so many tokens is, from 1 to 5.
-pub fn shot_size(tokens: f64) -> i64 {
-    let size = std.f64.pow(std.f64.max(tokens, 1.0) / SMALLEST_TOKENS, SIZE_POWER)
-    std.f64.round(std.f64.clamp(size, 1.0, LARGEST_SHOT)).to_i64()
-}
-
-priv fn frame_at(clock: f64) -> u64 { (std.f64.max(clock, 0.0) * FLICKER_SPEED).to_u64() % EFFECT_FRAMES }
-
-priv fn draw_effect(mut c: Canvas, index: u64, x: i64, y: i64, look: Look) {
-    let part = EFFECTS[index]
-    c.picture(part, x - part[2] * look.scale / 2, y - part[3] * look.scale / 2, look)
-}
-
-pub fn draw_bolt(mut c: Canvas, x: i64, y: i64) {
-    draw_effect(mut c, EFFECTS.len() - 1, x, y, Look { tint: GOLD, tint_amount: 200, ..Look.plain(1) })
-}
-
-/// One small thing of a fighter: a leaf, a page, a spark.
-priv fn draw_mote(mut c: Canvas, fighter: u64, x: i64, y: i64, clock: f64, opacity: f64) {
-    let index = (engine.FIGHTER_COUNT + fighter) * EFFECT_FRAMES + frame_at(clock)
-    draw_effect(mut c, index, x, y, Look { opacity: amount(opacity), ..Look.plain(2) })
-}
-
-/// Everything about a shot that stays the same while it flies.
-@derive(Copy)
-pub struct Shot { pub fighter: u64, pub size: i64, pub facing: i64, pub is_right: bool, pub clock: f64 }
-
-pub fn Shot.draw(s: Shot, mut c: Canvas, x: i64, y: i64) {
-    let index = s.fighter * EFFECT_FRAMES + frame_at(s.clock)
-    let look = Look { is_flipped: s.facing < 0, ..Look.plain(s.size) }
-    if s.is_right { return draw_effect(mut c, index, x, y, look) }
-    // A wrong answer falls apart into bands that do not fit together.
-    let part = EFFECTS[index]
-    let band = std.num.max(part[3] / GLITCH_BANDS, 1)
-    let top = y - part[3] * s.size / 2
-    for i in 0i64..((part[3] + band - 1) / band) {
-        let height = std.num.min(band, part[3] - i * band)
-        let wave = std.f64.sin(s.clock * 31.0 + i.to_f64() * 2.1) * 5.0 * s.size.to_f64()
-        let tint = if i % 2 == 0 { DANGER } else { SKY }
-        let slice: [i64; 4] = [part[0], part[1] + i * band, part[2], height]
-        let left = x - part[2] * s.size / 2 + wave.to_i64()
-        c.picture(slice, left, top + i * band * s.size, Look { tint, tint_amount: 110, opacity: 200, ..look })
-    }
-}
-
-/// While an answer grows, its small things gather around the fighter and the shot gets larger.
-pub fn Shot.draw_charge(s: Shot, mut c: Canvas, x: i64) {
-    let hand = x + HAND_REACH * s.facing
-    for i in 0u64..10 {
-        let phase = std.f64.fract(s.clock * 1.3 + i.to_f64() * 0.1)
-        let angle = i.to_f64() * 2.4
-        let reach = 96.0 * (1.0 - phase)
-        let mote_x = hand + (std.f64.cos(angle) * reach).to_i64()
-        draw_mote(mut c, s.fighter, mote_x, HAND_Y + (std.f64.sin(angle) * reach * 0.8).to_i64(), s.clock + i.to_f64(), phase)
-    }
-    s.draw(mut c, hand, HAND_Y)
-}
-
-/// Where one part of a flight begins and ends.
-@derive(Copy)
-pub struct Flight { pub home: i64, pub from: i64, pub to: i64, pub progress: f64 }
-
-priv fn Flight.x(f: Flight, progress: f64) -> i64 { std.f64.lerp(f.from.to_f64(), f.to.to_f64(), progress).to_i64() }
-
-pub fn Shot.draw_flight(s: Shot, mut c: Canvas, flight: Flight) {
-    match signature(s.fighter).path {
-        .Straight => s.fly_straight(mut c, flight, HAND_Y)
-        .Roll => s.fly_straight(mut c, flight, FLOOR_Y - 14 * s.size)
-        .Volley => s.fly_in_group(mut c, flight, 0.0)
-        .Weave => s.fly_in_group(mut c, flight, 1.0)
-        .Rain => s.fall_as_rain(mut c, flight)
-        .Beam => s.shine(mut c, flight)
-        .Drop => s.fall(mut c, flight)
-    }
-}
-
-priv fn Shot.fly_straight(s: Shot, mut c: Canvas, flight: Flight, y: i64) {
-    for i in 1u64..7 {
-        let late = flight.progress - i.to_f64() * 0.07
-        let sway = (std.f64.sin(s.clock * 20.0 + i.to_f64() * 2.0) * 6.0 * s.size.to_f64()).to_i64()
-        if late > 0.0 { draw_mote(mut c, s.fighter, flight.x(late), y + sway, s.clock + i.to_f64(), 1.0 - i.to_f64() * 0.13) }
-    }
-    s.draw(mut c, flight.x(flight.progress), y)
-}
-
-/// Three shots. With `weave` 1 they circle each other.
-priv fn Shot.fly_in_group(s: Shot, mut c: Canvas, flight: Flight, weave: f64) {
-    let part = Shot { size: std.num.max(s.size - 1, 1), ..s }
-    let gap = 13.0 * s.size.to_f64()
-    for i in 0u64..3 {
-        let row = i.to_f64() - 1.0
-        let turn = std.f64.cos(flight.progress * 9.0 + i.to_f64() * 2.1)
-        let y = HAND_Y + std.f64.lerp(row * gap, turn * gap, weave).to_i64()
-        let late = std.f64.clamp(flight.progress - std.f64.abs(row) * 0.08, 0.0, 1.0)
-        draw_mote(mut c, s.fighter, flight.x(std.f64.max(late - 0.12, 0.0)), y, s.clock + i.to_f64(), 0.8)
-        part.draw(mut c, flight.x(late), y)
-    }
-}
-
-priv fn Shot.fall_as_rain(s: Shot, mut c: Canvas, flight: Flight) {
-    let part = Shot { size: std.num.min(s.size, 2), ..s }
-    for i in 0..(s.size.to_u64() * 3) {
-        let late = std.f64.clamp(flight.progress * 1.5 - (i % 5).to_f64() * 0.1, 0.0, 1.0)
-        let spread = ((i * 37 % 100).to_i64() - 50) * s.size / 2
-        let x = flight.to + spread - ((1.0 - late) * 190.0).to_i64() * s.facing
-        part.draw(mut c, x, ((HAND_Y + 40).to_f64() * late).to_i64() - 30)
-    }
-}
-
-/// Two beams, one for each twin.
-priv fn Shot.shine(s: Shot, mut c: Canvas, flight: Flight) {
-    let head = flight.x(flight.progress)
-    let start = flight.home + HAND_REACH * s.facing
-    let left = std.num.min(start, head)
-    let width = std.num.max(head - start, start - head)
-    let thick = 3 * s.size
-    let colors: [u32; 2] = [0x38e0ff, 0xff4fd0]
-    for i in 0u64..2 {
-        let y = HAND_Y + (i.to_i64() * 2 - 1) * thick + (std.f64.sin(s.clock * 40.0) * 2.0).to_i64()
-        c.shade(left, y - thick, width, thick * 2, colors[i], 130)
-        c.rect(left, y - thick / 2, width, thick, colors[i])
-        c.rect(left, y - thick / 6, width, std.num.max(thick / 3, 1), WHITE)
-    }
-    s.draw(mut c, head, HAND_Y)
-}
-
-priv fn Shot.fall(s: Shot, mut c: Canvas, flight: Flight) {
-    let height = EFFECTS[s.fighter * EFFECT_FRAMES][3] * s.size
-    let y = std.f64.lerp((-height).to_f64(), (FLOOR_Y - height / 2).to_f64(), flight.progress * flight.progress).to_i64()
-    c.shade(flight.to - 12 * s.size, 0, 24 * s.size, FLOOR_Y, signature(s.fighter).color, amount(flight.progress * 0.35))
-    s.draw(mut c, flight.to, y)
-}
-
-/// The small things of a fighter fly apart after a hit.
-pub fn draw_burst(mut c: Canvas, fighter: u64, x: i64, since: f64, size: i64) {
-    if since < 0.0 || since >= BURST_SECONDS { return }
-    let count = 6 + size.to_u64() * 4
-    for i in 0..count {
-        let angle = i.to_f64() * 2.4
-        let reach = since * (150.0 + (i % 5).to_f64() * 60.0)
-        let drop = since * since * 380.0
-        let mote_x = x + (std.f64.cos(angle) * reach).to_i64()
-        let mote_y = HAND_Y + (std.f64.sin(angle) * reach * 0.7 + drop).to_i64()
-        if mote_y < FLOOR_Y { draw_mote(mut c, fighter, mote_x, mote_y, since + i.to_f64(), 1.0 - since / BURST_SECONDS) }
-    }
+/// How far from its target a fighter stands to hit it.
+pub fn striking_distance(fighter: u64, move_used: Action) -> i64 {
+    if fighter == ARCHER { return ARCHER_DISTANCE }
+    let reach = STRIKES[fighter][if move_used == .First { 2 } else { 3 }].to_f64()
+    std.f64.clamp(reach * REACH_SHARE, NEAREST, FARTHEST).to_i64()
 }

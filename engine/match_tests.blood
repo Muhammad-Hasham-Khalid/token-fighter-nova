@@ -1,9 +1,10 @@
 namespace engine
 
 priv fn scripted_pick(seed: u64, round: u64, side: u64) -> Pick {
-    match std.rand.splitmix_mix(seed * 1000 + round * 10 + side) % 6 {
-        4 => .Guard
-        5 => .Nothing
+    match std.rand.splitmix_mix(seed * 1000 + round * 10 + side) % 8 {
+        5 => .Think(0)
+        6 => .Guard
+        7 => .Nothing
         choice => .Slot(choice)
     }
 }
@@ -29,34 +30,107 @@ test "the same seed and the same picks give the same match" (seed: u64) {
     assert transcript(seed) != transcript(seed + 100)
 }
 
-test "a side sees every prompt once before any comes again" (seed: u64) {
-    let hands = TEMPLATE_COUNT / HAND_SIZE
-    for bag in 0u64..2 {
-        let seen: Vec<u64> = []
-        for round in 1..=hands {
-            for prompt in hand_at(seed, 0, bag * hands + round) {
-                assert !seen.contains(prompt.template)
-                seen.push(prompt.template)
-            }
+/// Every prompt that can drop.
+priv fn all_prompts() -> Vec<Prompt> {
+    let prompts: Vec<Prompt> = []
+    for id in 0..TEMPLATE_COUNT {
+        for variant in 0..template(id).variant_count {
+            for thing in 0..std.num.max(template(id).thing_count, 1) { prompts.push(Prompt { template: id, variant, thing }) }
         }
-        assert seen.len() == hands * HAND_SIZE
     }
-}
-
-test "each round has new prompts, and both sides have their own" {
-    let m = Match.new(1, [0, 1])
-    let first = m.sides[0].hand
-    assert first != m.sides[1].hand
-    let _ = m.resolve([.Nothing, .Nothing])
-    assert m.sides[0].hand != first && m.sides[0].hand == hand_at(1, 0, 2)
+    prompts
 }
 
 test "no prompt text has a gap left in it" {
-    for id in 0..TEMPLATE_COUNT {
-        for variant in 0..template(id).variant_count {
-            let text = Prompt { template: id, variant, thing: 0 }.text()
-            assert !text.contains("{") && !text.is_empty()
+    for prompt in all_prompts() {
+        let text = prompt.text()
+        assert !text.contains("{") && !text.is_empty()
+    }
+}
+
+/// The number in front of "-word", such as 12000 in "Write a 12,000-word story", or 0.
+priv fn asked_words(text: str) -> f64 {
+    let words: f64 = 0.0
+    for part in text.split(" ") {
+        if part.contains("-word") {
+            for code in part.chars() {
+                let number: u32 = code
+                if number >= 48 && number <= 57 { words = words * 10.0 + (number - 48).to_f64() }
+            }
         }
+    }
+    words
+}
+
+test "a prompt that asks for so many words gets about that many, from every fighter and with any energy" {
+    let checked: u64 = 0
+    for prompt in all_prompts() {
+        let words = asked_words(prompt.text())
+        for id in 0..FIGHTER_COUNT {
+            if words < 100.0 { continue }
+            let side = Side.new(id)
+            side.queue[0] = prompt
+            side.queued = 1
+            side.energy = fighter(id).energy_for(prompt.card())
+            let m = Match.new(id, [id, 1])
+            m.sides[0] = side
+            let strike = m.resolve([.Slot(0), .Nothing]).strikes[0]
+            let answer = strike.tokens - strike.thinking_tokens
+            // A word is a little more than one token.
+            assert strike.kind == .Prompt && answer > words && answer < words * 2.2
+            checked += 1
+        }
+    }
+    assert checked >= 100
+}
+
+/// The prompts that wait in a queue, from the lowest up.
+priv fn waiting(s: Side) -> Vec<Prompt> { [s.queue[place] for place in 0..s.queued] }
+
+test "a side sees every prompt once before any comes again" (seed: u64) {
+    for bag in 0u64..2 {
+        let seen: Vec<u64> = []
+        for number in 0..TEMPLATE_COUNT {
+            let id = prompt_at(seed, 0, bag * TEMPLATE_COUNT + number).template
+            assert !seen.contains(id)
+            seen.push(id)
+        }
+    }
+}
+
+test "one prompt drops each round until the queue is full, and then none" {
+    let m = Match.new(1, [0, 1])
+    let first = waiting(m.sides[0])
+    assert first.len() == START_PROMPTS && first != waiting(m.sides[1])
+    let _ = m.resolve([.Nothing, .Guard])
+    assert waiting(m.sides[0])[QUEUE_SIZE - 1] == prompt_at(1, 0, START_PROMPTS)
+    let full = waiting(m.sides[0])
+    let _ = m.resolve([.Nothing, .Guard])
+    assert full.len() == QUEUE_SIZE && waiting(m.sides[0]) == full
+}
+
+test "a used prompt leaves the queue, the others keep their order and a new one lands on top" {
+    let m = Match.new(1, [0, 1])
+    m.sides[0].energy = MAX_ENERGY
+    let before = waiting(m.sides[0])
+    let _ = m.resolve([.Slot(1), .Nothing])
+    let after = waiting(m.sides[0])
+    assert after[0] == before[0] && after[1] == before[2] && after[3] == before[4]
+    assert after.len() == START_PROMPTS && after[4] == prompt_at(1, 0, START_PROMPTS)
+}
+
+test "thinking mode opens at 8 energy and costs 3 more" {
+    let side = Match.new(1, [0, 1]).sides[0]
+    side.energy = MAX_ENERGY
+    assert side.cost_of(0, true) == side.cost_of(0, false) + THINK_COST && side.can_pick(.Think(0))
+    side.energy = THINK_AT - 1
+    assert !side.can_pick(.Think(0))
+}
+
+test "health on the screen is the context window of the model, and all of it at the start" {
+    for id in 0..FIGHTER_COUNT {
+        let me = fighter(id)
+        assert me.in_context(me.hp) == me.context && me.context >= 1000.0
     }
 }
 
@@ -65,32 +139,19 @@ test "the energy after a round is what was left, plus the income" {
     m.sides[0].energy = MAX_ENERGY
     let report = m.resolve([.Slot(0), .Guard])
     let cost = report.strikes[0].cost
-    assert cost > 0 && m.sides[0].energy == std.num.min(MAX_ENERGY - cost + ROUND_ENERGY, MAX_ENERGY)
+    assert cost > 0 && m.sides[0].energy == MAX_ENERGY - cost + ROUND_ENERGY
     assert m.sides[1].energy == START_ENERGY + ROUND_ENERGY
 }
 
-test "doing nothing gives 6 energy on top of the 1 of the round, up to the maximum" {
+test "a rest gives 5 energy on top of the 1 of the round, up to the maximum" {
     let m = Match.new(1, [0, 1])
     m.sides[0].energy = 2
+    m.sides[1].energy = MAX_ENERGY - 1
     let _ = m.resolve([.Nothing, .Nothing])
-    assert m.sides[0].energy == 9 && m.sides[1].energy == MAX_ENERGY
+    assert m.sides[0].energy == 8 && m.sides[1].energy == MAX_ENERGY
 }
 
-test "an answer that is too long is cut off where the energy ends" {
-    let checked: u64 = 0
-    for seed in 0u64..40 {
-        let m = Match.new(seed, [11, 1])
-        m.sides[0].energy = 1
-        let report = m.resolve([.Slot(0), .Nothing])
-        let strike = report.strikes[0]
-        assert strike.cost == 1 && m.sides[0].energy == ROUND_ENERGY
-        assert strike.tokens <= fighter(11).tokens_within(1) || !strike.is_cut_off
-        if strike.is_cut_off { checked += 1 }
-    }
-    assert checked > 0
-}
-
-test "without energy a prompt becomes Nothing, and so does a slot that is not there" {
+test "without its energy a prompt becomes Nothing, and so does a slot that is not there" {
     let m = Match.new(1, [0, 1])
     m.sides[0].energy = 0
     let report = m.resolve([.Slot(0), .Slot(9)])
@@ -100,6 +161,7 @@ test "without energy a prompt becomes Nothing, and so does a slot that is not th
 test "a knockout ends the match" {
     let m = Match.new(1, [0, 1])
     m.sides[1].hp = 0.5
+    m.sides[0].energy = MAX_ENERGY
     let _ = m.resolve([.Slot(1), .Guard])
     assert m.outcome == .Won(0) && m.sides[1].hp == 0.0
 }
@@ -108,6 +170,7 @@ test "two knockouts in one round make a draw" {
     // The Volta side loses the clash and still lands its hit.
     for seed in 0u64..20 {
         let m = Match.new(seed, [6, 6])
+        for side in 0..2 { m.sides[side].energy = MAX_ENERGY }
         m.sides[0].hp = 0.5
         m.sides[1].hp = 0.5
         let _ = m.resolve([.Slot(0), .Slot(0)])
@@ -128,11 +191,12 @@ test "Masterwork never gives a wrong answer" {
     for seed in 0u64..60 {
         let m = Match.new(seed, [9, 1])
         m.sides[0].hp = 30.0
+        m.sides[0].energy = MAX_ENERGY
         assert m.resolve([.Slot(1), .Guard]).strikes[0].is_right
     }
 }
 
-test "after round 15 the higher share of health wins, not the higher number" {
+test "two players who never attack stop at the last round, and the higher share of health wins, not the higher number" {
     let m = Match.new(1, [0, 1])
     m.round = LAST_ROUND
     m.sides[0].hp = fighter(0).hp * 0.9
@@ -142,7 +206,7 @@ test "after round 15 the higher share of health wins, not the higher number" {
     assert m.outcome == .Won(0)
 }
 
-test "after round 15 equal shares make a draw" {
+test "at the last round equal shares make a draw" {
     let m = Match.new(1, [0, 1])
     m.round = LAST_ROUND
     let _ = m.resolve([.Guard, .Guard])

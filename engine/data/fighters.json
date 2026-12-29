@@ -1,7 +1,8 @@
 [
   {
     "stageName": "Hai-Q",
-    "hp": 97,
+    "hp": 106,
+    "contextK": 1000,
     "index": 26,
     "kiloTokens": 109,
     "price": 0.5,
@@ -21,7 +22,8 @@
   },
   {
     "stageName": "Loona",
-    "hp": 117,
+    "hp": 126,
+    "contextK": 1050,
     "index": 19,
     "kiloTokens": 40.7,
     "price": 0.5,
@@ -41,7 +43,8 @@
   },
   {
     "stageName": "Deep Sneak",
-    "hp": 90,
+    "hp": 85,
+    "contextK": 1049,
     "index": 37,
     "kiloTokens": 279,
     "price": 1.2,
@@ -61,7 +64,8 @@
   },
   {
     "stageName": "Terra Cotta",
-    "hp": 114,
+    "hp": 130,
+    "contextK": 1050,
     "index": 38,
     "kiloTokens": 20.5,
     "price": 5,
@@ -81,7 +85,8 @@
   },
   {
     "stageName": "Queen Q",
-    "hp": 110,
+    "hp": 102,
+    "contextK": 1049,
     "index": 24,
     "kiloTokens": 278,
     "price": 0.36,
@@ -101,7 +106,8 @@
   },
   {
     "stageName": "Solaro",
-    "hp": 108,
+    "hp": 119,
+    "contextK": 1050,
     "index": 51,
     "kiloTokens": 23.9,
     "price": 10,
@@ -121,7 +127,8 @@
   },
   {
     "stageName": "Sonny Ette",
-    "hp": 102,
+    "hp": 97,
+    "contextK": 1000,
     "index": 54,
     "kiloTokens": 56.7,
     "price": 10,
@@ -141,7 +148,8 @@
   },
   {
     "stageName": "Neon Twins",
-    "hp": 103,
+    "hp": 88,
+    "contextK": 1049,
     "index": 57,
     "kiloTokens": 102,
     "price": 15,
@@ -150,7 +158,7 @@
     "title": "Two knights, one very long memory",
     "skill": "LongDecode",
     "skillName": "Long Decode",
-    "skillText": "A cut-off answer hits at full strength",
+    "skillText": "Thinking mode costs no extra energy",
     "intro": "We looked you up. Both of us. Twice.",
     "shortLine": "Did you mean: ouch?",
     "longLine": "Page one of ten million.",
@@ -161,7 +169,8 @@
   },
   {
     "stageName": "Kimmy K.O.",
-    "hp": 117,
+    "hp": 105,
+    "contextK": 1049,
     "index": 43,
     "kiloTokens": 79.8,
     "price": 10,
@@ -181,7 +190,8 @@
   },
   {
     "stageName": "Magnum Opie",
-    "hp": 104,
+    "hp": 105,
+    "contextK": 1000,
     "index": 61,
     "kiloTokens": 44.8,
     "price": 20,
@@ -201,7 +211,8 @@
   },
   {
     "stageName": "Astronaut Astro",
-    "hp": 86,
+    "hp": 108,
+    "contextK": 1050,
     "index": 58,
     "kiloTokens": 17.1,
     "price": 40,
@@ -221,7 +232,8 @@
   },
   {
     "stageName": "Fabella",
-    "hp": 115,
+    "hp": 93,
+    "contextK": 1000,
     "index": 58,
     "kiloTokens": 122,
     "price": 40,

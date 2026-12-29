@@ -1,6 +1,6 @@
 /// The balance test. Each command prints rows for scripts/balance.py: a label, the win share of
 /// the first player, rounds for each match, the shares of prompts, guards and rests, and the share
-/// of prompts that were cut off.
+/// of prompts that were sent in thinking mode.
 namespace balance
 
 const SEED: u64 = 1000
@@ -12,7 +12,7 @@ priv fn row(label: str, tally: Tally) -> str {
     let actions = tally.kinds[0] + tally.kinds[1] + tally.kinds[2]
     let out = "$label ${tally.wins / tally.matches.to_f64()} ${share(tally.rounds, tally.matches)}"
     for kind in tally.kinds { out.push(" ${share(kind, actions)}") }
-    out.push(" ${share(tally.cut_offs, tally.kinds[0])}\n")
+    out.push(" ${share(tally.thoughts, tally.kinds[0])}\n")
     out
 }
 
@@ -40,7 +40,7 @@ priv fn question_players(name: str) -> Option<[Player; 2]> {
         "hard-medium" => .Some([hard, level_player(.Medium)])
         "hard-easy" => .Some([hard, level_player(.Easy)])
         "always-largest" => .Some([.AlwaysLargest, hard])
-        "always-paid" => .Some([.AlwaysLargestPaid, hard])
+        "always-dearest" => .Some([.AlwaysDearest, hard])
         "always-guard" => .Some([.AlwaysGuard, hard])
         "reader-guesser" => .Some([planner(0.0), planner(1.0)])
         "reader-misreader" => .Some([planner(0.0), planner(3.0)])

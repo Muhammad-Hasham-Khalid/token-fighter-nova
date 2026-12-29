@@ -1,7 +1,8 @@
 // Plays the numbered sounds of the game. The numbers are in web/sounds.blood.
 // Some sounds are made with WebAudio, the others are clips from sounds.mp3.
+// The street behind the game is a mix of loops from ambience.mp3.
 import { FIGHTER_SOUNDS } from "./fighter-sounds.js";
-import { CLIPS } from "./sound-map.js";
+import { CLIPS, LOOPS } from "./sound-map.js";
 
 const FIGHTER_STEP = 32;
 const SEMITONE = 2 ** (1 / 12);
@@ -13,9 +14,23 @@ const COUNT_TICKS = 26;
 const COUNT_NOTES = 15;
 /** The steps of the scale that the counter climbs, in semitones. */
 const COUNT_SCALE = [0, 2, 4, 7, 9];
-/** One note for each energy that Nothing gives. See REST_ENERGY in engine/match.blood. */
+/** One note for each energy of a rest: REST_ENERGY in engine/match.blood and the one of each round. */
 const REST_NOTES = [0, 2, 4, 7, 9, 12];
 const MASTER_LEVEL = 0.6;
+/** How loud each loop is at each place. The numbers are from `Game.ambience` in web/game.blood. */
+const AMBIENCES = Object.freeze([
+  { street: 0, crowd: 0, rain: 0 },
+  { street: 0.32, crowd: 0.07, rain: 0 },
+  { street: 0.17, crowd: 0.2, rain: 0 },
+  { street: 0.13, crowd: 0.16, rain: 0.26 },
+]);
+const RAIN = 3;
+/** Seconds that a change of place takes. */
+const AMBIENCE_FADE = 0.8;
+/** How much louder the crowd gets for a moment after a great hit. */
+const CROWD_SWELL = 2.6;
+const FOOTSTEPS = 4;
+const FOOTSTEP_SECONDS = 0.13;
 const MIN_GAIN = 0.0001;
 const NOISE_BUFFER_SECONDS = 1.5;
 const DEFAULT_ATTACK_SECONDS = 0.003;
@@ -198,9 +213,10 @@ function playBlock(state) {
   playTone(state, { waveform: "sine", frequency: 1490, endFrequency: 1410, duration: 0.26, volume: 0.28, detuneCents: 15 });
 }
 
-function playCutOff(state) {
-  playTone(state, { waveform: "sawtooth", frequency: 620, endFrequency: 95, duration: 0.3, filterType: "bandpass", filterFrequency: 1100, filterQ: 2.2, volume: 0.6 });
-  playNoise(state, { duration: 0.22, filterType: "bandpass", filterFrequency: 2200, endFilterFrequency: 300, filterQ: 3.5, volume: 0.5 });
+/** One picture is cut open and shows the next. */
+function playSlash(state) {
+  playClip(state, { clip: "sfx100v2_air_03", volume: 0.35, rate: 1.1 });
+  playClip(state, { clip: "blade_01", volume: 0.3, rate: 0.9, delay: 0.05 });
 }
 
 function playLose(state) {
@@ -224,10 +240,11 @@ function playClock(state) {
   playBlip(state, 12, { duration: 0.06, volume: 0.14 });
 }
 
-/** Four prompts arrive on the screen. */
+/** A prompt falls into the queue and lands. */
 function playDeal(state) {
-  [0, 4, 7, 12].forEach((semitones, index) => playBlip(state, semitones, { delay: index * 0.08, duration: 0.05, volume: 0.09 }));
-  playClip(state, { clip: "paper_02", rate: 2.2, volume: 0.14 });
+  playTone(state, { waveform: "square", frequency: 880, endFrequency: 330, duration: 0.14, filterType: "lowpass", filterFrequency: 2400, volume: 0.07 });
+  playBlip(state, 0, { delay: 0.15, duration: 0.06, volume: 0.13 });
+  playNoise(state, { delay: 0.15, duration: 0.03, filterType: "bandpass", filterFrequency: 1500, volume: 0.25 });
 }
 
 /** The token counters: ticks that climb the scale and get faster, like the score at the end of a level. */
@@ -257,6 +274,34 @@ function playRest(state) {
   REST_NOTES.forEach((semitones, index) => playBlip(state, semitones - 12, { delay: index * 0.09, duration: 0.09, volume: 0.13 }));
 }
 
+/** The crowd likes what it saw. */
+function playCheer(state) {
+  playClip(state, { clip: "applause", volume: 0.3 });
+  const gain = state.loops?.crowd.gain;
+  if (!gain) return;
+  const now = state.context.currentTime;
+  const level = AMBIENCES[state.ambience].crowd;
+  gain.cancelScheduledValues(now);
+  gain.setTargetAtTime(level * CROWD_SWELL, now, 0.12);
+  gain.setTargetAtTime(level, now + 1.2, 0.7);
+}
+
+/** Thinking mode: small bright notes over a low hum, like a machine that is busy. */
+function playThink(state) {
+  playTone(state, { waveform: "triangle", frequency: 98, endFrequency: 147, duration: 1.7, attack: 0.4, volume: 0.16 });
+  for (let index = 0; index < 11; index += 1) {
+    const semitones = 24 + COUNT_SCALE[(index * 3) % COUNT_SCALE.length] + (index % 2) * 12;
+    playBlip(state, semitones, { waveform: "sine", delay: 0.1 + index * 0.145, duration: 0.09, volume: 0.09 });
+  }
+}
+
+function playRun(state, { step }) {
+  const surface = state.ambience === RAIN ? "sfx100v2_footstep_wet_0" : "sfx100v2_footstep_0";
+  for (let index = 0; index < FOOTSTEPS; index += 1) {
+    playClip(state, { clip: `${surface}${(index % 2) + 1}`, rate: step.rate, volume: step.volume, delay: index * FOOTSTEP_SECONDS });
+  }
+}
+
 function playOverclock(state, fighter) {
   playTone(state, { waveform: "sawtooth", frequency: 110, endFrequency: 880, duration: 0.6, attack: 0.03, filterType: "lowpass", filterFrequency: 2200, volume: 0.18 });
   playClip(state, { clip: "gong_02", volume: 0.35, rate: 0.8 });
@@ -270,34 +315,66 @@ function playKnockout(state, fighter) {
 
 const SOUNDS = Object.freeze([
   playCursor, playConfirm, playDeal, playLock, playDenied, playClock, playPow, playBam, playKaboom,
-  playClash, playBlock, playGlitch, playCutOff, playLose, playLevelUp, playRest, playCount,
+  playClash, playBlock, playGlitch, playSlash, playLose, playLevelUp, playRest, playCount, playCheer, playThink,
   (state, fighter) => speak(state, fighter.voice),
   (state, fighter) => playLayers(state, fighter.charge),
-  (state, fighter) => playLayers(state, fighter.throw),
-  (state, fighter) => playLayers(state, fighter.bigThrow),
+  (state, fighter) => playLayers(state, fighter.swing),
+  (state, fighter) => playLayers(state, fighter.bigSwing),
   (state, fighter) => playLayers(state, fighter.hit),
   (state, fighter) => playLayers(state, fighter.bigHit),
   playOverclock, playKnockout,
   (state, fighter) => playMotif(state, fighter, 0.16, 0.2),
+  playRun,
 ]);
 
-async function loadClips(state) {
-  const response = await fetch("sounds.mp3");
-  if (!response.ok) throw new Error(`sounds.mp3 gave status ${response.status}`);
-  state.clips = await state.context.decodeAudioData(await response.arrayBuffer());
+async function loadSound(context, name) {
+  const response = await fetch(name);
+  if (!response.ok) throw new Error(`${name} gave status ${response.status}`);
+  return context.decodeAudioData(await response.arrayBuffer());
+}
+
+/** Starts all loops without a sound, so a change of place only has to turn them up or down. */
+function startLoops(state, buffer) {
+  const loops = {};
+  for (const [name, [start, length]] of Object.entries(LOOPS)) {
+    const source = state.context.createBufferSource();
+    const gainNode = state.context.createGain();
+    gainNode.gain.value = 0;
+    Object.assign(source, { buffer, loop: true, loopStart: start, loopEnd: start + length });
+    source.connect(gainNode).connect(state.masterGain);
+    source.start(0, start);
+    loops[name] = gainNode;
+  }
+  return loops;
+}
+
+function fadeLoops(state) {
+  if (!state.loops) return;
+  const now = state.context.currentTime;
+  for (const [name, level] of Object.entries(AMBIENCES[state.ambience])) {
+    state.loops[name].gain.cancelScheduledValues(now);
+    state.loops[name].gain.setTargetAtTime(level, now, AMBIENCE_FADE / 3);
+  }
+}
+
+async function loadSounds(state) {
+  state.clips = await loadSound(state.context, "sounds.mp3");
+  state.loops = startLoops(state, await loadSound(state.context, "ambience.mp3"));
+  fadeLoops(state);
 }
 
 /** `unlock` must run inside a key press or a tap, because browsers keep a page silent before that. */
 export function createSound() {
   let state = null;
+  let ambience = 0;
 
   function unlock() {
     const AudioContextClass = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!AudioContextClass) return;
     if (!state) {
       const context = new AudioContextClass();
-      state = { context, masterGain: createMasterChain(context), noiseBuffer: createNoiseBuffer(context), clips: null };
-      loadClips(state).catch((error) => console.warn("The sound clips could not be loaded.", error));
+      state = { context, masterGain: createMasterChain(context), noiseBuffer: createNoiseBuffer(context), clips: null, loops: null, ambience };
+      loadSounds(state).catch((error) => console.warn("Not all sounds could be loaded.", error));
     }
     // Without sound the game still works, so a refused start is not an error.
     if (state.context.state === "suspended") state.context.resume().catch(() => {});
@@ -309,5 +386,22 @@ export function createSound() {
     SOUNDS[code % FIGHTER_STEP](state, FIGHTER_SOUNDS[Math.floor(code / FIGHTER_STEP)]);
   }
 
-  return { play, unlock };
+  /** The number of the place to hear in the background. 0 is silence. */
+  function setAmbience(place) {
+    if (place === ambience) return;
+    ambience = place;
+    if (!state) return;
+    state.ambience = place;
+    fadeLoops(state);
+  }
+
+  /** The street must not go on while the page is not on the screen. */
+  function pauseWhenHidden() {
+    if (!state) return;
+    const change = document.hidden ? state.context.suspend() : state.context.resume();
+    change.catch((error) => console.warn("The sound could not change.", error));
+  }
+  document.addEventListener("visibilitychange", pauseWhenHidden);
+
+  return { play, setAmbience, unlock };
 }

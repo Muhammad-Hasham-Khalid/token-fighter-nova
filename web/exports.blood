@@ -43,6 +43,32 @@ pub fn nova_next_sound(handle: u64) -> u32 {
     if code is .Some(number) { number + 1 } else { 0 }
 }
 
+/// The background sound for this moment. See `Game.ambience` for the numbers.
+@export("nova_ambience")
+pub fn nova_ambience(handle: u64) -> u32 {
+    let .Some(game) = std.hot.try_box_take<Game>(handle) else { return 0 }
+    let ambience = game.ambience()
+    let _ = std.hot.try_box_put(handle, move game)
+    ambience
+}
+
+/// Says that the browser has the font for reading, so it can write the sharp texts itself.
+@export("nova_use_sharp_text")
+pub fn nova_use_sharp_text(handle: u64) -> bool {
+    let .Some(game) = std.hot.try_box_take<Game>(handle) else { return false }
+    game.canvas.has_sharp_text = true
+    std.hot.try_box_put(handle, move game).is_none()
+}
+
+/// The texts over the last picture, as `Canvas.present_texts` writes them. Returns how many.
+@export("nova_texts")
+pub fn nova_texts(handle: u64, mut numbers: [u32]) -> u32 {
+    let .Some(game) = std.hot.try_box_take<Game>(handle) else { return 0 }
+    let count = game.canvas.present_texts(mut numbers)
+    let _ = std.hot.try_box_put(handle, move game)
+    count
+}
+
 /// 1 once after the player asked for the full screen.
 @export("nova_wants_full_screen")
 pub fn nova_wants_full_screen(handle: u64) -> bool {
