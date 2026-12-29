@@ -1,9 +1,9 @@
 /// Text with the fonts from the atlas. All fonts have the printable ASCII characters.
 namespace web
 
-/// From small to large. The first two are for reading, the others for headings and comic words.
+/// Small, Body and Tiny are for reading, the others for headings and comic words.
 @derive(Copy, Eq, Show)
-pub enum Font { Small, Body, Label, Title, Shout, Huge }
+pub enum Font { Small, Body, Label, Title, Shout, Huge, Tiny }
 
 const FIRST_GLYPH: u32 = 32
 const GLYPH_COUNT: u32 = 95
@@ -20,6 +20,7 @@ priv fn Font.index(f: Font) -> u64 {
         .Title => 3
         .Shout => 4
         .Huge => 5
+        .Tiny => 6
     }
 }
 

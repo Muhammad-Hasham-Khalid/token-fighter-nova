@@ -2,18 +2,20 @@
 namespace web
 
 const LEGAL_LINE: str = "A fan-made parody. Not affiliated with, or approved by, any AI company."
-const SOURCE_LINE: str = "Fighter numbers are inspired by public benchmark data.  Sprites: LuizMelo.  Street: ansimuz."
+const SOURCE_LINE: str = "Fighter numbers are inspired by public benchmark data.  Sprites: LuizMelo.  Street: ansimuz.  Sounds: OpenGameArt."
 const TITLE_FLOOR: i64 = 462
 const TITLE_STAGE_Y: i64 = -4
 /// The width for the words about a skill.
 pub const SKILL_TEXT_WIDTH: i64 = 346
 const HEALTHIEST: f64 = 140.0
-const MOST_TALK: f64 = 2.3
-const FASTEST: f64 = 230.0
+const MOST_TALK: f64 = 1.7
+/// The energy use of the thirstiest fighter, and the span down to the most frugal one.
+const THIRSTIEST: f64 = 1.2
+const THIRST_SPAN: f64 = 0.42
 
 priv fn draw_button(mut c: Canvas, box: Region, label: str, is_active: bool) {
     let top = if is_active { 0xffe07a } else { PAPER }
-    c.panel(box, top, if is_active { QUICK } else { PAPER_SHADE }, INK)
+    c.panel(box, top, if is_active { GOLD } else { PAPER_SHADE }, INK)
     c.text_center(.Label, box.center(), box.y + (box.height - 28) / 2 - 1, label, INK)
     if is_active { c.text(.Label, box.x + 12, box.y + (box.height - 28) / 2 - 1, ">", DANGER) }
 }
@@ -24,30 +26,31 @@ pub fn Game.draw_title(g: Game, mut c: Canvas) {
     c.star(WIDTH / 2, 112, 236, 18.0, g.time * 0.05, DANGER)
     c.star(WIDTH / 2, 112, 170, 18.0, 0.5 - g.time * 0.05, 0xb3202c)
     c.shout(.Shout, WIDTH / 2, 10, "TOKEN FIGHTER", WHITE)
-    c.shout(.Huge, WIDTH / 2, 72, "NOVA", QUICK)
+    c.shout(.Huge, WIDTH / 2, 72, "NOVA", GOLD)
     // The cast walks past in turn, three seconds each.
     let first = (g.time / 3.0).to_u64() % engine.FIGHTER_COUNT
     let second = (first + engine.FIGHTER_COUNT / 2) % engine.FIGHTER_COUNT
     Sprite.standing(first, 158, TITLE_FLOOR, 1, g.time).draw(mut c)
     Sprite.standing(second, 802, TITLE_FLOOR, -1, g.time).draw(mut c)
-    let labels: [str; 5] = ["EASY", "MEDIUM", "HARD", "TRAINING", "TWO PLAYERS"]
+    let labels: [str; 6] = ["EASY", "MEDIUM", "HARD", "TRAINING", "TWO PLAYERS", "AI VS AI"]
     for i in 0..MENU_COUNT { draw_button(mut c, menu_region(i), labels[i], g.cursor == i) }
     g.draw_level(mut c)
     g.draw_switches(mut c)
     c.shade(0, 446, WIDTH, 28, INK, 190)
     c.text_center(.Body, WIDTH / 2, 447, menu_help(g.cursor), WHITE)
     c.rect(0, 492, WIDTH, 48, INK)
-    c.text_center(.Small, WIDTH / 2, 494, LEGAL_LINE, PAPER)
-    c.text_center(.Small, WIDTH / 2, 515, SOURCE_LINE, FADED)
+    c.text_center(.Tiny, WIDTH / 2, 498, LEGAL_LINE, PAPER)
+    c.text_center(.Tiny, WIDTH / 2, 514, SOURCE_LINE, FADED)
 }
 
 priv fn menu_help(index: u64) -> str {
     match index {
-        0 => "The computer guesses. A good place to start."
-        1 => "The computer plans one round ahead."
-        2 => "The computer plans three rounds ahead and learns your habits."
-        3 => "See the tokens and damage of each prompt. No clock, no XP."
-        _ => "Two players on one keyboard. Quick, Deep and Guard keys are on the screen."
+        0 => "The computer mostly guesses. A good place to start."
+        1 => "The computer thinks, but misjudges many prompts."
+        2 => "The computer reads prompts well and learns your habits."
+        3 => "See the tokens and energy of each prompt. No clock, no XP."
+        4 => "Two players on one keyboard. The keys are on the cards."
+        _ => "Pick two models and watch them fight it out."
     }
 }
 
@@ -59,15 +62,16 @@ priv fn Game.draw_level(g: Game, mut c: Canvas) {
     c.panel(Region { x: 12, y: 12, width: 190, height: 62 }, NIGHT_LIGHT, NIGHT, INK)
     c.text(.Label, 24, 15, "LEVEL $level", WHITE)
     c.text_right(.Small, 192, 19, "${g.xp - start} / ${end - start} XP", PAPER)
-    draw_share(mut c, Region { x: 24, y: 50, width: 166, height: 12 }, (g.xp - start).to_f64() / (end - start).to_f64(), QUICK)
+    draw_share(mut c, Region { x: 24, y: 50, width: 166, height: 12 }, (g.xp - start).to_f64() / (end - start).to_f64(), GOLD)
 }
 
 priv fn Game.draw_switches(g: Game, mut c: Canvas) {
-    let labels: [str; 2] = [
+    let labels: [str; 3] = [
         if g.is_muted { "M: sound off" } else { "M: sound on" },
         if g.is_calm { "F: shake off" } else { "F: shake on" },
+        "Z: full screen",
     ]
-    for i in 0u64..2 {
+    for i in 0..SWITCH_COUNT {
         let box = switch_region(i)
         c.panel(box, NIGHT_LIGHT, NIGHT, INK)
         c.text_center(.Body, box.center(), box.y + 1, labels[i], WHITE)
@@ -91,7 +95,7 @@ priv fn draw_trait(mut c: Canvas, x: i64, y: i64, label: str, share: f64, color:
 priv fn Game.draw_tile(g: Game, mut c: Canvas, id: u64) {
     let box = fighter_region(id)
     let who = engine.fighter(id)
-    let is_open = g.is_unlocked(id)
+    let is_open = g.is_open(id)
     let is_active = g.cursor == id
     let top = if is_active { SUN } else { NIGHT_LIGHT }
     c.panel(box, top, if is_active { EMBER } else { NIGHT }, if is_active { WHITE } else { INK })
@@ -108,15 +112,15 @@ priv fn Game.draw_detail(g: Game, mut c: Canvas) {
     let box = detail_region()
     let who = engine.fighter(id)
     let voice = engine.persona(id)
-    let is_open = g.is_unlocked(id)
+    let is_open = g.is_open(id)
     c.panel(box, PAPER, PAPER_SHADE, INK)
     c.gradient(box.x + 2, box.y + 2, box.width - 4, 176, SUNSET, DUSK)
-    let action: Action = if std.f64.fract(g.clock / 3.0) > 0.7 { .Quick } else { .Idle }
-    let clock = if action == .Quick { (std.f64.fract(g.clock / 3.0) - 0.7) * 3.0 } else { g.time }
+    let action: Action = if std.f64.fract(g.clock / 3.0) > 0.7 { .Short } else { .Idle }
+    let clock = if action == .Short { (std.f64.fract(g.clock / 3.0) - 0.7) * 3.0 } else { g.time }
     let sprite = Sprite.standing(id, box.x + 104, box.y + 170, 1, clock)
     Sprite { action, darkness: if is_open { 0 } else { 235 }, ..sprite }.draw(mut c)
     c.shout(fitting(who.name, 196, .Title, .Label), box.x + 288, box.y + 8, who.name, WHITE)
-    c.text_center(.Body, box.x + 288, box.y + 56, voice.house.to_owned(), QUICK)
+    c.text_center(.Body, box.x + 288, box.y + 56, voice.house.to_owned(), GOLD)
     let titles = Font.Small.wrap(voice.title, 196)
     for i in 0..titles.len() { c.text_center(.Small, box.x + 288, box.y + 80 + i.to_i64() * 19, titles[i], WHITE) }
     let quote = Font.Small.wrap("\"${voice.intro}\"", box.width - 32)
@@ -124,9 +128,9 @@ priv fn Game.draw_detail(g: Game, mut c: Canvas) {
     let left = box.x + 16
     let right = box.x + 206
     draw_trait(mut c, left, box.y + 230, "Health", who.hp / HEALTHIEST, GUARD)
-    draw_trait(mut c, right, box.y + 230, "Talk", who.talk_factor() / MOST_TALK, DEEP)
-    draw_trait(mut c, left, box.y + 254, "Speed", who.speed / FASTEST, QUICK)
-    draw_trait(mut c, right, box.y + 254, "Accuracy", who.chance_right(.Deep), EMBER)
+    draw_trait(mut c, right, box.y + 230, "Talk", who.talk_factor() / MOST_TALK, SKY)
+    draw_trait(mut c, left, box.y + 254, "Thrift", (THIRSTIEST - who.thirst()) / THIRST_SPAN, GOLD)
+    draw_trait(mut c, right, box.y + 254, "Accuracy", who.chance_right(true), EMBER)
     c.panel(Region { x: box.x + 12, y: box.y + 290, width: box.width - 28, height: 98 }, 0xffb56b, GLOW, INK)
     c.text(.Small, box.x + 24, box.y + 294, "OVERCLOCK, at 40 health or less", INK)
     c.text(.Label, box.x + 24, box.y + 313, voice.skill_name.to_owned(), INK)
@@ -136,12 +140,16 @@ priv fn Game.draw_detail(g: Game, mut c: Canvas) {
 pub fn Game.draw_select(g: Game, mut c: Canvas) {
     draw_stage(mut c, TITLE_STAGE_Y)
     c.shade(0, 0, WIDTH, HEIGHT, INK, 120)
-    let title = if g.is_versus_computer() { "CHOOSE YOUR FIGHTER" } else { "PLAYER ${g.chooser + 1}, CHOOSE" }
+    let title = match g.mode {
+        .TwoPlayers => "PLAYER ${g.chooser + 1}, CHOOSE"
+        .Watch => if g.chooser == 0 { "CHOOSE THE FIRST MODEL" } else { "CHOOSE ITS OPPONENT" }
+        _ => "CHOOSE YOUR FIGHTER"
+    }
     c.shout(.Title, WIDTH / 2, 8, title, WHITE)
     for id in 0..engine.FIGHTER_COUNT { g.draw_tile(mut c, id) }
     g.draw_detail(mut c)
     draw_button(mut c, back_region(), "BACK", false)
-    let is_open = g.is_unlocked(g.cursor)
+    let is_open = g.is_open(g.cursor)
     let label = if is_open { "FIGHT!" } else { "UNLOCKS AT LEVEL ${engine.fighter(g.cursor).unlock}" }
     draw_button(mut c, confirm_region(), label, is_open)
 }
@@ -149,7 +157,8 @@ pub fn Game.draw_select(g: Game, mut c: Canvas) {
 priv fn Game.result_title(g: Game) -> str {
     match g.bout.outcome {
         .Won { side } => {
-            if !g.is_versus_computer() { return "PLAYER ${side + 1} WINS" }
+            if g.mode == .TwoPlayers { return "PLAYER ${side + 1} WINS" }
+            if g.mode == .Watch { return "${engine.fighter(g.fighters[side]).name} WINS" }
             if side == 0 { "YOU WIN" } else { "COMPUTER WINS" }
         }
         _ => "DRAW"
@@ -193,15 +202,19 @@ priv fn Game.draw_totals(g: Game, mut c: Canvas) {
 priv fn Game.draw_reward(g: Game, mut c: Canvas) {
     let center = WIDTH / 2
     if g.gained_xp == 0 {
-        let reason = if g.mode == .Training { "Training gives no XP." } else { "Two player matches give no XP." }
+        let reason = match g.mode {
+            .Training => "Training gives no XP."
+            .Watch => "No XP for watching. Good taste, though."
+            _ => "Two player matches give no XP."
+        }
         return c.text_center(.Body, center, 440, reason, PAPER)
     }
     let level = engine.level_at(g.xp)
     let start = engine.xp_for_level(level)
     let end = engine.xp_for_level(level + 1)
     let shown = (g.xp - start).to_f64() * std.f64.smoothstep(0.4, 1.6, g.clock)
-    c.text_right(.Label, center - 160, 428, "+${g.gained_xp} XP", QUICK)
-    draw_share(mut c, Region { x: center - 146, y: 434, width: 292, height: 18 }, shown / (end - start).to_f64(), QUICK)
+    c.text_right(.Label, center - 160, 428, "+${g.gained_xp} XP", GOLD)
+    draw_share(mut c, Region { x: center - 146, y: 434, width: 292, height: 18 }, shown / (end - start).to_f64(), GOLD)
     c.text(.Label, center + 160, 428, "LEVEL $level", WHITE)
     if g.new_fighter() is .Some(id) {
         c.shout(.Label, center, 455, "NEW FIGHTER: ${engine.fighter(id).name}!", GLOW)

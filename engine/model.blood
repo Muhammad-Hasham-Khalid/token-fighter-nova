@@ -1,8 +1,5 @@
-/// The words of the game: fighters, prompt pieces and what a player can do in a round.
+/// The words of the game: fighters, prompts and what a player can do in a round.
 namespace engine
-
-@derive(Copy, Eq, Show)
-pub enum Class { Quick, Deep, Guard }
 
 /// The Overclock skill of a fighter. The rules of each one are in rules.blood and match.blood.
 @derive(Copy, Eq, Show)
@@ -16,9 +13,7 @@ pub struct Fighter {
     pub name: view str
     pub hp: f64
     pub index: f64
-    pub speed: f64
     pub kilo_tokens: f64
-    pub first_answer: f64
     pub price: f64
     /// The player level that unlocks this fighter.
     pub unlock: u64
@@ -33,9 +28,10 @@ pub struct Persona {
     pub skill_name: view str
     pub skill_text: view str
     pub intro: view str
-    pub quick_line: view str
-    pub deep_line: view str
+    pub short_line: view str
+    pub long_line: view str
     pub guard_line: view str
+    pub rest_line: view str
     pub win_line: view str
     pub lose_line: view str
 }
@@ -43,8 +39,8 @@ pub struct Persona {
 /// A prompt with gaps, such as "Write a {count}-word story about {thing}."
 @derive(Copy)
 pub struct Template {
-    pub class: Class
     pub prompt: view str
+    pub is_hard: bool
     pub variant_count: u64
     pub thing_count: u64
 }
@@ -57,46 +53,47 @@ pub struct Variant {
     pub thinking: f64
 }
 
-/// The token numbers of a prompt.
+/// What decides how many tokens a prompt makes and how often the answer is wrong.
+/// A player never sees these numbers, only the words of the prompt.
 @derive(Copy)
 pub struct Card {
-    pub class: Class
+    pub is_hard: bool
     pub answer: f64
     pub thinking: f64
 }
 
-/// One prompt that falls through a lane.
+/// One prompt with its gaps filled.
 @derive(Copy, Eq, Show)
-pub struct Piece {
+pub struct Prompt {
     pub template: u64
     pub variant: u64
     pub thing: u64
 }
 
-/// One action. A slot is a place in the lanes: 0 and 1 are the fresh row, 2 and 3 the last chance.
-/// The even slots are Quick and the odd slots are Deep.
+/// One action. A slot is a place in the hand.
 @derive(Copy, Eq, Show)
-pub enum Pick { Guard, Slot { slot: u64 } }
+pub enum Pick { Nothing, Guard, Slot { slot: u64 } }
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Prompt, Guard, Nothing }
 
 pub const HAND_SIZE: u64 = 4
-pub const LANE_COUNT: u64 = 2
 
-pub fn slot_class(slot: u64) -> Class { if slot % LANE_COUNT == 0 { .Quick } else { .Deep } }
-
-pub fn Pick.class(pick: Pick) -> Class {
+pub fn Pick.kind(pick: Pick) -> Kind {
     match pick {
+        .Nothing => .Nothing
         .Guard => .Guard
-        .Slot(slot) => slot_class(slot)
+        .Slot(_) => .Prompt
     }
 }
 
-pub fn Piece.card(p: Piece) -> Card {
+pub fn Prompt.card(p: Prompt) -> Card {
     let size = template_variant(p.template, p.variant)
-    Card { class: template(p.template).class, answer: size.answer, thinking: size.thinking }
+    Card { is_hard: template(p.template).is_hard, answer: size.answer, thinking: size.thinking }
 }
 
-/// The full text of a prompt, with its gaps filled.
-pub fn Piece.prompt(p: Piece) -> str {
+/// The full text of a prompt.
+pub fn Prompt.text(p: Prompt) -> str {
     let size = template_variant(p.template, p.variant)
     template(p.template).prompt.replace("{count}", size.count).replace("{thing}", template_thing(p.template, p.thing))
 }

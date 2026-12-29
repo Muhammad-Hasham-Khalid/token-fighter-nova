@@ -2,7 +2,11 @@
 namespace web
 
 @derive(Copy, Eq, Show)
-pub enum Mode { Computer { level: engine.Level }, Training, TwoPlayers }
+pub enum Mode {
+    Computer { level: engine.Level }, Training, TwoPlayers
+    /// The computer plays both sides.
+    Watch
+}
 
 /// Deal, Pick and Show repeat for each round.
 @derive(Copy, Eq, Show)
@@ -25,34 +29,38 @@ pub struct Game {
     pub before: engine.Match
     pub scene: Option<Scene>
     pub picks: [Option<engine.Pick>; 2]
-    pub history: engine.History
+    /// What each side did before.
+    habits: [engine.History; 2]
     /// Without shake and flashes.
     pub is_calm: bool
     pub is_muted: bool
     /// All XP of the player, and what the last match gave.
     pub xp: u64
     pub gained_xp: u64
-    /// Sounds that started since the browser last asked, one bit each.
-    sounds: u32
+    /// Codes of the sounds that started since the browser last asked.
+    sounds: Vec<u32>
+    has_asked_for_full_screen: bool
     rng: std.rand.Rng
-    computer_pick: engine.Pick
-    computer_ready_at: f64
+    computer_picks: [engine.Pick; 2]
+    computer_ready_at: [f64; 2]
     /// The moment both sides were ready.
     locked_at: Option<f64>
 }
 
-pub const PICK_SECONDS: f64 = 10.0
-pub const DEAL_SECONDS: f64 = 1.1
+pub const PICK_SECONDS: f64 = 12.0
+pub const DEAL_SECONDS: f64 = 0.8
 /// The first round starts with a word from both fighters.
 pub const INTRO_SECONDS: f64 = 3.2
-/// The time in which new prompts fall.
-pub const LAND_SECONDS: f64 = 0.35
 const URGENT_SECONDS: f64 = 3.0
 const LOCK_SECONDS: f64 = 0.35
+/// Long enough to read both picks when nobody plays.
+const WATCH_LOCK_SECONDS: f64 = 1.4
+const THINK_MIN: f64 = 1.0
+const THINK_SPAN: f64 = 2.0
 const LONGEST_FRAME: f64 = 0.1
 const ENDING_GUARD_SECONDS: f64 = 0.8
 const COMPUTER_SIDE: u64 = 1
-pub const MENU_COUNT: u64 = 5
+pub const MENU_COUNT: u64 = 6
 
 /// Key codes: letters are upper case ASCII, the others are listed here and in web/public/main.js.
 pub const KEY_LEFT: u32 = 1
@@ -63,11 +71,14 @@ pub const KEY_ENTER: u32 = 13
 pub const KEY_ESCAPE: u32 = 27
 const KEY_SOUND: u32 = 77
 const KEY_EFFECTS: u32 = 70
+const KEY_FULL_SCREEN: u32 = 90
+pub const SWITCH_COUNT: u64 = 3
+const ACTION_KEYS: u64 = 6
 const MUTED_BIT: u32 = 1
 const CALM_BIT: u32 = 2
 
-/// Fresh Quick, fresh Deep, last chance Quick, last chance Deep, Guard.
-pub const SIDE_KEYS: [[u32; 5]; 2] = [[81, 87, 65, 83, 68], [85, 73, 74, 75, 76]]
+/// The four prompts, Guard and Nothing: Q W A S E D and U I J K O L.
+pub const SIDE_KEYS: [[u32; 6]; 2] = [[81, 87, 65, 83, 69, 68], [85, 73, 74, 75, 79, 76]]
 
 /// `settings` is the number that `Game.settings` gave in an earlier visit.
 pub fn Game.new(seed: u64, settings: u32, xp: u64) -> Game {
@@ -75,9 +86,9 @@ pub fn Game.new(seed: u64, settings: u32, xp: u64) -> Game {
     Game {
         canvas: Canvas.new(), screen: .Title, clock: 0.0, time: 0.0, cursor: 0,
         mode: .Computer(.Easy), chooser: 0, fighters: [0, 1], bout, before: bout, scene: .None,
-        picks: [.None, .None], history: engine.History.new(),
-        is_calm: settings & CALM_BIT != 0, is_muted: settings & MUTED_BIT != 0, xp, gained_xp: 0, sounds: 0,
-        rng: std.rand.seeded(seed), computer_pick: .Guard, computer_ready_at: 0.0, locked_at: .None,
+        picks: [.None, .None], habits: [engine.History.new(), engine.History.new()],
+        is_calm: settings & CALM_BIT != 0, is_muted: settings & MUTED_BIT != 0, xp, gained_xp: 0, sounds: [], has_asked_for_full_screen: false,
+        rng: std.rand.seeded(seed), computer_picks: [.Nothing, .Nothing], computer_ready_at: [0.0, 0.0], locked_at: .None,
     }
 }
 
@@ -85,18 +96,42 @@ pub fn Game.settings(g: Game) -> u32 {
     (if g.is_muted { MUTED_BIT } else { 0 }) | (if g.is_calm { CALM_BIT } else { 0 })
 }
 
-pub fn Game.play(mut g: Game, sound: Sound) { g.sounds |= sound.bit() }
+pub fn Game.play(mut g: Game, sound: Sound) { g.play_as(sound, 0) }
 
-/// The sounds to start now. Each one is given once.
-pub fn Game.take_sounds(mut g: Game) -> u32 {
-    let sounds = if g.is_muted { 0 } else { g.sounds }
-    g.sounds = 0
-    sounds
+/// Starts the version of a sound that belongs to a fighter.
+priv fn Game.play_as(mut g: Game, sound: Sound, fighter: u64) {
+    let code = sound.code(fighter)
+    if !g.is_muted && !g.sounds.contains(code) { g.sounds.push(code) }
 }
+
+/// The code of a sound to start now. Each one is given once.
+pub fn Game.next_sound(mut g: Game) -> Option<u32> { try g.sounds.pop() }
+
+/// True once after the player asked for the full screen, which only the browser can give.
+pub fn Game.take_full_screen_request(mut g: Game) -> bool { std.mem.replace(mut g.has_asked_for_full_screen, false) }
 
 pub fn Game.is_unlocked(g: Game, id: u64) -> bool { engine.is_unlocked(id, g.xp) }
 
-pub fn Game.is_versus_computer(g: Game) -> bool { g.mode != .TwoPlayers }
+/// A match nobody plays shows all fighters, so it also shows what there is to unlock.
+pub fn Game.is_open(g: Game, id: u64) -> bool { g.mode == .Watch || g.is_unlocked(id) }
+
+pub fn Game.is_computer(g: Game, side: u64) -> bool {
+    match g.mode {
+        .TwoPlayers => false
+        .Watch => true
+        _ => side == COMPUTER_SIDE
+    }
+}
+
+pub fn Game.is_versus_computer(g: Game) -> bool { !g.is_computer(0) && g.is_computer(COMPUTER_SIDE) }
+
+priv fn Game.computer_level(g: Game) -> engine.Level {
+    match g.mode {
+        .Computer(level) => level
+        .Watch => .Hard
+        _ => .Medium
+    }
+}
 
 priv fn Game.open(mut g: Game, screen: Screen) {
     g.screen = screen
@@ -107,7 +142,7 @@ priv fn Game.open(mut g: Game, screen: Screen) {
 priv fn Game.start_match(mut g: Game) {
     g.gained_xp = 0
     g.bout = engine.Match.new(g.rng.next(), g.fighters)
-    g.history = engine.History.new()
+    g.habits = [engine.History.new(), engine.History.new()]
     g.start_round()
 }
 
@@ -116,18 +151,19 @@ priv fn Game.start_round(mut g: Game) {
     g.scene = .None
     g.picks = [.None, .None]
     g.locked_at = .None
-    if g.is_versus_computer() {
-        let level: engine.Level = if g.mode is .Computer(level) { level } else { .Medium }
-        g.computer_pick = engine.computer_pick(g.bout, COMPUTER_SIDE, level, g.history)
-        g.computer_ready_at = 1.0 + 2.0 * engine.unit(mut g.rng)
+    for side in 0u64..2 {
+        if g.is_computer(side) {
+            g.computer_picks[side] = engine.computer_pick(g.bout, side, g.computer_level(), g.habits[1 - side])
+            g.computer_ready_at[side] = THINK_MIN + THINK_SPAN * engine.unit(mut g.rng)
+        }
     }
     g.open(.Deal)
 }
 
 priv fn Game.finish_round(mut g: Game) {
-    let picks: [engine.Pick; 2] = [g.picks[0] ?? .Guard, g.picks[1] ?? .Guard]
-    g.history.record(g.before.sides[0], picks[0].class())
+    let picks: [engine.Pick; 2] = [g.picks[0] ?? .Nothing, g.picks[1] ?? .Nothing]
     let report = g.bout.resolve(picks)
+    for side in 0u64..2 { g.habits[side].record(report.strikes[side].kind) }
     g.scene = .Some(Scene.new(g.before, report, g.bout))
     g.open(.Show)
 }
@@ -151,8 +187,11 @@ pub fn Game.advance(mut g: Game, seconds: f64) {
 priv fn Game.has_passed(g: Game, last: f64, moment: f64) -> bool { last < moment && g.clock >= moment }
 
 priv fn Game.advance_deal(mut g: Game, last: f64) {
-    if g.has_passed(last, LAND_SECONDS) { g.play(.Drop) }
-    if g.before.round == 1 && (g.has_passed(last, 0.1) || g.has_passed(last, 1.1)) { g.play(.Talk) }
+    if g.has_passed(last, 0.05) { g.play(.Deal) }
+    for side in 0u64..2 {
+        let is_hello = g.before.round == 1 && g.has_passed(last, side.to_f64() + 0.1)
+        if is_hello { g.play_as(.Talk, g.fighters[side]) }
+    }
     if g.clock >= g.deal_seconds() { g.open(.Pick) }
 }
 
@@ -160,11 +199,13 @@ priv fn Game.advance_deal(mut g: Game, last: f64) {
 pub fn Game.has_time_limit(g: Game) -> bool { g.mode != .Training }
 
 priv fn Game.advance_pick(mut g: Game, last: f64) {
-    if g.is_versus_computer() && g.clock >= g.computer_ready_at { g.lock(COMPUTER_SIDE, g.computer_pick) }
-    if g.locked_at is .Some(at) {
-        if g.clock >= at + LOCK_SECONDS { return g.finish_round() }
+    for side in 0u64..2 {
+        if g.is_computer(side) && g.clock >= g.computer_ready_at[side] { g.lock(side, g.computer_picks[side]) }
     }
-    if !g.has_time_limit() { return }
+    if g.locked_at is .Some(at) {
+        if g.clock >= at + (if g.mode == .Watch { WATCH_LOCK_SECONDS } else { LOCK_SECONDS }) { return g.finish_round() }
+    }
+    if !g.has_time_limit() || g.locked_at.is_some() { return }
     let left = PICK_SECONDS - g.clock
     if left < URGENT_SECONDS && std.f64.ceil(left) < std.f64.ceil(PICK_SECONDS - last) { g.play(.Clock) }
     if left <= 0.0 { g.finish_round() }
@@ -172,7 +213,7 @@ priv fn Game.advance_pick(mut g: Game, last: f64) {
 
 priv fn Game.advance_show(mut g: Game, last: f64) {
     let .Some(scene) = g.scene else { return }
-    for cue in scene.cues() { if g.has_passed(last, cue.at) { g.play(cue.sound) } }
+    for cue in scene.cues() { if g.has_passed(last, cue.at) { g.play_as(cue.sound, cue.fighter) } }
     if g.clock < scene.seconds() { return }
     if g.bout.outcome == .Playing { g.start_round() } else { g.finish_match() }
 }
@@ -181,8 +222,10 @@ priv fn Game.finish_match(mut g: Game) {
     let level_before = engine.level_at(g.xp)
     if g.mode is .Computer(level) { g.gained_xp = engine.match_xp(g.bout.outcome, level) }
     g.xp += g.gained_xp
-    let has_lost = g.is_versus_computer() && g.bout.outcome != .Won(0)
-    g.play(if has_lost { .Lose } else { .Win })
+    match g.bout.outcome {
+        .Won { side } => if side == 0 || !g.is_versus_computer() { g.play_as(.Win, g.fighters[side]) } else { g.play(.Lose) }
+        _ => g.play(.Lose)
+    }
     if engine.level_at(g.xp) > level_before { g.play(.LevelUp) }
     g.open(.Ending)
 }
@@ -208,6 +251,7 @@ pub fn Game.press(mut g: Game, key: u32) {
     if key == KEY_ESCAPE { return g.open(.Title) }
     if key == KEY_SOUND { return g.flip_switch(0) }
     if key == KEY_EFFECTS { return g.flip_switch(1) }
+    if key == KEY_FULL_SCREEN { return g.flip_switch(2) }
     match g.screen {
         .Title => g.press_title(key)
         .Select => g.press_select(key)
@@ -217,9 +261,13 @@ pub fn Game.press(mut g: Game, key: u32) {
     }
 }
 
-/// 0 is Sound, 1 is Effects.
+/// 0 is Sound, 1 is Effects, 2 is Full screen.
 priv fn Game.flip_switch(mut g: Game, index: u64) {
-    if index == 0 { g.is_muted = !g.is_muted } else { g.is_calm = !g.is_calm }
+    match index {
+        0 => g.is_muted = !g.is_muted
+        1 => g.is_calm = !g.is_calm
+        _ => g.has_asked_for_full_screen = true
+    }
     g.play(.Cursor)
 }
 
@@ -241,7 +289,8 @@ priv fn Game.choose_mode(mut g: Game, index: u64) {
         1 => .Computer(.Medium)
         2 => .Computer(.Hard)
         3 => .Training
-        _ => .TwoPlayers
+        4 => .TwoPlayers
+        _ => .Watch
     }
     g.chooser = 0
     g.play(.Confirm)
@@ -264,7 +313,7 @@ priv fn Game.press_select(mut g: Game, key: u32) {
 
 /// The computer takes one of the other fighters, also a locked one, so a player meets them early.
 priv fn Game.choose_fighter(mut g: Game, id: u64) {
-    if !g.is_unlocked(id) { return g.play(.Denied) }
+    if !g.is_open(id) { return g.play(.Denied) }
     g.play(.Confirm)
     g.fighters[g.chooser] = id
     if g.is_versus_computer() {
@@ -276,13 +325,17 @@ priv fn Game.choose_fighter(mut g: Game, id: u64) {
     g.open(.Select)
 }
 
+/// The action behind key or box `index` of a side.
+priv fn action_at(index: u64) -> engine.Pick {
+    if index < engine.HAND_SIZE { return .Slot(index) }
+    if index == engine.HAND_SIZE { .Guard } else { .Nothing }
+}
+
 priv fn Game.press_pick(mut g: Game, key: u32) {
-    let side_count: u64 = if g.is_versus_computer() { 1 } else { 2 }
-    for side in 0..side_count {
-        for slot in 0..engine.HAND_SIZE {
-            if SIDE_KEYS[side][slot] == key { g.lock(side, .Slot(slot)) }
+    for side in 0u64..2 {
+        for index in 0..ACTION_KEYS {
+            if SIDE_KEYS[side][index] == key && !g.is_computer(side) { g.lock(side, action_at(index)) }
         }
-        if SIDE_KEYS[side][engine.HAND_SIZE] == key { g.lock(side, .Guard) }
     }
 }
 
@@ -303,10 +356,10 @@ pub fn Game.tap(mut g: Game, x: i64, y: i64) {
     match g.screen {
         .Title => {
             for i in 0..MENU_COUNT { if menu_region(i).contains(x, y) { return g.choose_mode(i) } }
-            for i in 0u64..2 { if switch_region(i).contains(x, y) { return g.flip_switch(i) } }
+            for i in 0..SWITCH_COUNT { if switch_region(i).contains(x, y) { return g.flip_switch(i) } }
         }
         .Select => g.tap_select(x, y)
-        .Pick => if g.is_versus_computer() { g.tap_piece(x, y) }
+        .Pick => if g.is_versus_computer() { g.tap_action(x, y) }
         .Ending => {
             for i in 0u64..2 { if ending_region(i).contains(x, y) { return g.choose_ending(i) } }
         }
@@ -327,9 +380,10 @@ priv fn Game.tap_select(mut g: Game, x: i64, y: i64) {
     }
 }
 
-priv fn Game.tap_piece(mut g: Game, x: i64, y: i64) {
+priv fn Game.tap_action(mut g: Game, x: i64, y: i64) {
     for slot in 0..engine.HAND_SIZE {
-        if piece_region(0, slot).contains(x, y) { g.lock(0, .Slot(slot)) }
+        if prompt_region(0, slot).contains(x, y) { g.lock(0, .Slot(slot)) }
     }
     if guard_region(0).contains(x, y) { g.lock(0, .Guard) }
+    if rest_region(0).contains(x, y) { g.lock(0, .Nothing) }
 }

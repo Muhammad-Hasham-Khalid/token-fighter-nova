@@ -14,15 +14,10 @@ body {
 }
 
 canvas {
-  /* The text has smooth edges, so a scale such as 1.5 looks better smoothed than as squares. */
   touch-action: manipulation;
 }
 
 #problem {
   max-width: 32rem;
   padding: 1rem;
-}
-
-canvas.is-whole-scale {
-  image-rendering: pixelated;
 }

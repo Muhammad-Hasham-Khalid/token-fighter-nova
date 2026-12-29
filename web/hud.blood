@@ -52,7 +52,7 @@ priv fn draw_energy(mut c: Canvas, side: u64, x: i64, energy: u64) {
     for i in 0..engine.MAX_ENERGY {
         let step = i.to_i64() * ENERGY_STEP
         let left = if side == 0 { x + step } else { x + BAR_WIDTH - ENERGY_STEP - step }
-        c.cell(left, 62, ENERGY_STEP - 1, if i < energy { QUICK } else { NIGHT })
+        c.charge(left, 63, ENERGY_STEP - 3, 15, if i < energy { GOLD } else { NIGHT })
     }
 }
 

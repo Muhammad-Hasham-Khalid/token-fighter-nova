@@ -2,9 +2,9 @@ namespace tools.generate_data
 
 priv fn sample_fighter() -> FighterRow {
     FighterRow {
-        stageName: "Stage 1", hp: 87.0, index: 26.0, speed: 227.0,
-        kiloTokens: 40.7, firstAnswer: 21.5, price: 0.5, unlock: 1, house: "", title: "", skill: "Volta",
-        skillName: "", skillText: "", intro: "", quickLine: "", deepLine: "", guardLine: "", winLine: "", loseLine: "",
+        stageName: "Stage 1", hp: 87.0, index: 26.0,
+        kiloTokens: 40.7, price: 0.5, unlock: 1, house: "", title: "", skill: "Volta",
+        skillName: "", skillText: "", intro: "", shortLine: "", longLine: "", guardLine: "", restLine: "", winLine: "", loseLine: "",
     }
 }
 
@@ -32,8 +32,17 @@ test "whole numbers keep a decimal point" {
     assert decimal(87.0) == "87.0" && decimal(40.7) == "40.7"
 }
 
-test "an uneven card list is refused" {
+priv fn sample_template(variants: Vec<VariantRow>) -> TemplateRow {
+    TemplateRow { prompt: "Hi", isHard: false, variants: variants.clone(), things: [] }
+}
+
+test "a card list is refused when it is too short or a prompt has no size" {
     let variants: Vec<VariantRow> = [VariantRow { count: "", answer: 1.0, thinking: 1.0 }]
-    let rows: Vec<TemplateRow> = [TemplateRow { id: "q01", prompt: "Hi", variants, things: [] }]
-    assert (try cards_source(rows)).is_err()
+    let good = sample_template(variants)
+    let enough: Vec<TemplateRow> = [good.clone(), good.clone(), good.clone(), good.clone()]
+    assert (try cards_source(enough)).is_ok()
+    let short: Vec<TemplateRow> = [good.clone()]
+    assert (try cards_source(short)).is_err()
+    let empty: Vec<TemplateRow> = [good.clone(), good.clone(), good.clone(), sample_template([])]
+    assert (try cards_source(empty)).is_err()
 }

@@ -8,6 +8,9 @@ const LETTER_KEY = /^Key([A-Z])$/;
 const SAVE_KEY = "token-fighter-nova";
 /** The bit for "without shake" in the settings number. See CALM_BIT in web/game.blood. */
 const CALM_SETTING = 2;
+/** How much the picture may be stretched in one direction to leave no border. */
+const MOST_STRETCH = 1.12;
+const LARGEST_STEP = 4;
 
 const canvas = document.getElementById("screen");
 const problem = document.getElementById("problem");
@@ -24,16 +27,25 @@ function keyCode(event) {
   return letter ? letter[1].charCodeAt(0) : SPECIAL_KEYS[event.key];
 }
 
-/** Fills the window. Scales by whole device pixels when that loses little room. */
-function fitCanvas() {
-  const ratio = window.devicePixelRatio || 1;
-  const room = Math.min((window.innerWidth * ratio) / canvas.width, (window.innerHeight * ratio) / canvas.height);
-  const whole = Math.floor(room);
-  const isWhole = whole >= 1 && whole >= room * 0.85;
-  const scale = isWhole ? whole : room;
-  canvas.classList.toggle("is-whole-scale", isWhole);
-  canvas.style.width = `${(canvas.width * scale) / ratio}px`;
-  canvas.style.height = `${(canvas.height * scale) / ratio}px`;
+/**
+ * Fills the window. The picture is first made larger in whole steps, so its pixels stay sharp, and the
+ * browser then fits it smoothly. A window that nearly has the shape of the game is filled completely.
+ */
+function fitCanvas(picture) {
+  const { innerWidth, innerHeight, devicePixelRatio } = window;
+  const scale = Math.min(innerWidth / picture.width, innerHeight / picture.height);
+  const step = Math.min(Math.max(Math.ceil(scale * (devicePixelRatio || 1)), 1), LARGEST_STEP);
+  canvas.width = picture.width * step;
+  canvas.height = picture.height * step;
+  canvas.style.width = `${Math.min(innerWidth, picture.width * scale * MOST_STRETCH)}px`;
+  canvas.style.height = `${Math.min(innerHeight, picture.height * scale * MOST_STRETCH)}px`;
+}
+
+function toggleFullScreen() {
+  const root = document.documentElement;
+  const change = document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen?.();
+  // A browser may refuse, such as on an iPhone. The game goes on in the window.
+  change?.catch((error) => console.warn("No full screen.", error));
 }
 
 /** A number from an earlier visit that the game accepts, or 0. */
@@ -96,12 +108,19 @@ function start([game, atlas]) {
   new Uint8Array(game.memory.buffer, address, atlas.length).set(atlas);
   game.nova_load_atlas(handle, address, atlasCount);
 
-  canvas.width = width;
-  canvas.height = height;
+  const picture = document.createElement("canvas");
+  picture.width = width;
+  picture.height = height;
+  const pictureContext = picture.getContext("2d", { alpha: false });
   const context = canvas.getContext("2d", { alpha: false });
   const sound = createSound();
-  fitCanvas();
-  window.addEventListener("resize", fitCanvas);
+  fitCanvas(picture);
+  window.addEventListener("resize", () => fitCanvas(picture));
+
+  /** Must run inside the key press or tap that asked for it. */
+  function answerFullScreen() {
+    if (game.nova_wants_full_screen(handle)) toggleFullScreen();
+  }
 
   window.addEventListener("keydown", (event) => {
     const code = keyCode(event);
@@ -109,6 +128,7 @@ function start([game, atlas]) {
     event.preventDefault();
     sound.unlock();
     game.nova_key(handle, code);
+    answerFullScreen();
   });
 
   canvas.addEventListener("pointerdown", (event) => {
@@ -117,6 +137,7 @@ function start([game, atlas]) {
     const x = Math.floor(((event.clientX - box.left) / box.width) * width);
     const y = Math.floor(((event.clientY - box.top) / box.height) * height);
     game.nova_tap(handle, x, y);
+    answerFullScreen();
   });
 
   function keepProgress() {
@@ -131,11 +152,13 @@ function start([game, atlas]) {
   function frame(now) {
     game.nova_frame(handle, (now - previous) / 1000, address, count);
     previous = now;
-    sound.play(game.nova_sounds(handle));
+    for (let code = game.nova_next_sound(handle); code !== 0; code = game.nova_next_sound(handle)) sound.play(code - 1);
     keepProgress();
     // Made again each frame, because the memory can move when it grows.
     const pixels = new Uint8ClampedArray(game.memory.buffer, address, count * 4);
-    context.putImageData(new ImageData(pixels, width, height), 0, 0);
+    pictureContext.putImageData(new ImageData(pixels, width, height), 0, 0);
+    context.imageSmoothingEnabled = false;
+    context.drawImage(picture, 0, 0, canvas.width, canvas.height);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

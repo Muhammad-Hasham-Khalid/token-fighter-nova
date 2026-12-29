@@ -1,17 +1,16 @@
 /// The match itself. The same seed and the same picks always give the same match.
 namespace engine
 
-pub const START_ENERGY: u64 = 9
-pub const ROUND_ENERGY: u64 = 4
-pub const GUARD_ENERGY: u64 = 3
+pub const START_ENERGY: u64 = 8
+pub const ROUND_ENERGY: u64 = 1
+pub const REST_ENERGY: u64 = 6
 pub const LAST_ROUND: u64 = 15
 const ROLL_MIN: f64 = 0.85
 const ROLL_SPAN: f64 = 0.3
 const DICE_STREAM: u64 = 2
-const OPEN_SOURCE_ENERGY: u64 = 1
-const MIGHTY_GUARD_ENERGY: u64 = 2
-const PERSISTENT_ENERGY: u64 = 3
-const ECLIPSE_HEAL: f64 = 5.0
+const OPEN_SOURCE_ENERGY: u64 = 2
+const MIGHTY_REST_ENERGY: u64 = 2
+const PERSISTENT_ENERGY: u64 = 2
 
 @derive(Copy, Eq, Show)
 pub enum Outcome { Playing, Won { side: u64 }, Draw }
@@ -21,12 +20,7 @@ pub struct Side {
     pub fighter: u64
     pub hp: f64
     pub energy: u64
-    /// The number of the bottom piece in each lane.
-    pub lanes: [u64; 2]
-    /// Fresh Quick, fresh Deep, last chance Quick, last chance Deep.
-    pub hand: [Piece; 4]
-    /// The pieces that fall next.
-    pub next: [Piece; 2]
+    pub hand: [Prompt; 4]
     pub total_tokens: f64
 }
 
@@ -38,38 +32,30 @@ pub struct Match {
     pub outcome: Outcome
 }
 
-/// What one side did in a round. `piece` is only meaningful when `class` is not Guard.
+/// What one side did in a round. `prompt` only has a meaning when `kind` is Prompt.
 @derive(Copy)
 pub struct Strike {
-    pub class: Class
-    pub piece: Piece
+    pub kind: Kind
+    pub prompt: Prompt
     pub is_overclocked: bool
-    pub is_perfect_fit: bool
     pub tokens: f64
+    /// The energy that the tokens burned.
+    pub cost: u64
+    /// The energy ran out before the answer was done.
+    pub is_cut_off: bool
     pub is_right: bool
     pub damage: f64
-    /// Health that a skill gave back.
-    pub healed: f64
 }
 
 /// The events of one round, enough to show it without calculating anything again.
 @derive(Copy)
 pub struct RoundReport {
     pub strikes: [Strike; 2]
-    /// The side whose hit lands first on the screen.
-    pub first: u64
     pub hp_before: [f64; 2]
 }
 
 priv fn Match.deal(mut m: Match) {
-    for side in 0..2 {
-        for lane in 0..LANE_COUNT {
-            let bottom = m.sides[side].lanes[lane]
-            m.sides[side].hand[LANE_COUNT + lane] = piece_at(m.seed, side, lane, bottom)
-            m.sides[side].hand[lane] = piece_at(m.seed, side, lane, bottom + 1)
-            m.sides[side].next[lane] = piece_at(m.seed, side, lane, bottom + 2)
-        }
-    }
+    for side in 0..2 { m.sides[side].hand = hand_at(m.seed, side, m.round) }
 }
 
 pub fn Match.new(seed: u64, fighters: [u64; 2]) -> Match {
@@ -82,77 +68,59 @@ pub fn Match.new(seed: u64, fighters: [u64; 2]) -> Match {
 }
 
 pub fn Side.new(id: u64) -> Side {
-    let none = Piece { template: 0, variant: 0, thing: 0 }
-    Side {
-        fighter: id, hp: fighter(id).hp, energy: START_ENERGY, lanes: [0, 0],
-        hand: [none, none, none, none], next: [none, none], total_tokens: 0.0,
-    }
+    let none = Prompt { template: 0, variant: 0, thing: 0 }
+    Side { fighter: id, hp: fighter(id).hp, energy: START_ENERGY, hand: [none, none, none, none], total_tokens: 0.0 }
 }
 
 pub fn is_overclocked_at(hp: f64) -> bool { hp > 0.0 && hp <= OVERCLOCK_HP }
 
 pub fn Side.is_overclocked(s: Side) -> bool { is_overclocked_at(s.hp) }
 
-pub fn Side.cost_of(s: Side, pick: Pick) -> u64 {
-    match pick {
-        .Guard => 0
-        .Slot(slot) => fighter(s.fighter).piece_cost(s.hand[slot].card())
-    }
-}
-
-/// True for a prompt that empties the energy meter exactly.
-pub fn Side.is_perfect_fit(s: Side, pick: Pick) -> bool { pick != .Guard && s.cost_of(pick) == s.energy }
-
+/// Any prompt can be tried with a little energy. A long answer is then cut off.
 pub fn Side.can_pick(s: Side, pick: Pick) -> bool {
     match pick {
-        .Guard => true
-        .Slot(slot) => slot < HAND_SIZE && s.cost_of(pick) <= s.energy
+        .Slot(slot) => slot < HAND_SIZE && s.energy > 0
+        _ => true
     }
 }
 
 pub fn Side.hp_share(s: Side) -> f64 { s.hp / fighter(s.fighter).hp }
 
-/// The dice are thrown for both sides every time, also for Guard, to keep the stream in step.
+/// The attack when the whole answer would be `wanted` tokens long. Too little energy cuts it off.
+pub fn Side.attack(s: Side, kind: Kind, wanted: f64) -> Attack {
+    let me = fighter(s.fighter)
+    let is_cut_off = kind == .Prompt && me.energy_for(wanted) > s.energy
+    let tokens = if is_cut_off { std.f64.min(wanted, me.tokens_within(s.energy)) } else { wanted }
+    Attack { fighter: me, kind, tokens, is_right: true, is_cut_off, is_overclocked: s.is_overclocked() }
+}
+
+/// The energy that an attack burns.
+pub fn Side.cost_of(s: Side, a: Attack) -> u64 {
+    if a.kind != .Prompt { return 0 }
+    if a.is_cut_off { s.energy } else { a.fighter.energy_for(a.tokens) }
+}
+
+/// The dice are thrown for both sides every time, also without a prompt, to keep the stream in step.
 priv fn throw_dice(mut rng: std.rand.Rng, s: Side, pick: Pick) -> Attack {
     let roll = ROLL_MIN + ROLL_SPAN * unit(mut rng)
     let luck = unit(mut rng)
+    let .Slot(slot) = pick else { return s.attack(pick.kind(), 0.0) }
     let me = fighter(s.fighter)
-    let is_overclocked = s.is_overclocked()
-    let class = pick.class()
-    let tokens = match pick {
-        .Guard => 0.0
-        .Slot(slot) => me.tokens(s.hand[slot].card(), roll, is_overclocked)
-    }
-    let attack = Attack { fighter: me, class, tokens, is_right: true, is_overclocked, is_perfect_fit: s.is_perfect_fit(pick) }
-    if class == .Guard || attack.uses(.Masterwork) { return attack }
-    Attack { is_right: luck < me.chance_right(class), ..attack }
-}
-
-priv fn first_to_land(a: Attack, b: Attack) -> u64 {
-    match (a.class, b.class) {
-        (.Guard, _) => 1
-        (_, .Guard) => 0
-        (.Quick, .Deep) => 0
-        (.Deep, .Quick) => 1
-        _ => if b.finishes_before(a) { 1 } else { 0 }
-    }
+    let card = s.hand[slot].card()
+    let attack = s.attack(.Prompt, me.tokens(card, roll, s.is_overclocked()))
+    Attack { is_right: attack.uses(.Masterwork) || luck < me.chance_right(card.is_hard), ..attack }
 }
 
 /// Energy that a side gets at the end of a round, before the maximum.
-pub fn energy_income(skill: Skill, class: Class, is_overclocked: bool) -> u64 {
-    let income = ROUND_ENERGY + (if class == .Guard { GUARD_ENERGY } else { 0 })
+pub fn energy_income(skill: Skill, kind: Kind, is_overclocked: bool) -> u64 {
+    let income = ROUND_ENERGY + (if kind == .Nothing { REST_ENERGY } else { 0 })
     if !is_overclocked { return income }
     match skill {
-        .OpenSource => income + (if class == .Guard { 0 } else { OPEN_SOURCE_ENERGY })
-        .SmallButMighty => income + (if class == .Guard { MIGHTY_GUARD_ENERGY } else { 0 })
+        .OpenSource => income + (if kind == .Prompt { OPEN_SOURCE_ENERGY } else { 0 })
+        .SmallButMighty => income + (if kind == .Nothing { MIGHTY_REST_ENERGY } else { 0 })
         .PersistentMode => income + PERSISTENT_ENERGY
         _ => income
     }
-}
-
-/// Health that a guard with Eclipse gives back.
-pub fn heal(skill: Skill, class: Class, is_overclocked: bool) -> f64 {
-    if is_overclocked && class == .Guard && skill == .Eclipse { ECLIPSE_HEAL } else { 0.0 }
 }
 
 priv fn Match.judge(m: Match) -> Outcome {
@@ -167,21 +135,20 @@ priv fn Match.judge(m: Match) -> Outcome {
     if a > b { .Won(0) } else { .Won(1) }
 }
 
-/// Plays one round. A pick that the side cannot make becomes Guard.
+/// Plays one round. A pick that the side cannot make becomes Nothing.
 pub fn Match.resolve(mut m: Match, wanted: [Pick; 2]) -> RoundReport {
     let picks = wanted
     for side in 0..2 {
-        if !m.sides[side].can_pick(picks[side]) { picks[side] = .Guard }
+        if !m.sides[side].can_pick(picks[side]) { picks[side] = .Nothing }
     }
     let rng = round_rng(m.seed, m.round, DICE_STREAM)
     let a = throw_dice(mut rng, m.sides[0], picks[0])
     let b = throw_dice(mut rng, m.sides[1], picks[1])
     let report = RoundReport {
         strikes: [strike_of(m.sides[0], picks[0], a, b), strike_of(m.sides[1], picks[1], b, a)],
-        first: first_to_land(a, b),
         hp_before: [m.sides[0].hp, m.sides[1].hp],
     }
-    for side in 0..2 { m.settle(side, picks[side], report.strikes[side], report.strikes[1 - side].damage) }
+    for side in 0..2 { m.settle(side, report.strikes[side], report.strikes[1 - side].damage) }
     m.outcome = m.judge()
     if m.outcome == .Playing {
         m.round += 1
@@ -190,26 +157,20 @@ pub fn Match.resolve(mut m: Match, wanted: [Pick; 2]) -> RoundReport {
     report
 }
 
-/// Health, energy and lanes of one side after a round.
-priv fn Match.settle(mut m: Match, side: u64, pick: Pick, strike: Strike, taken: f64) {
+/// Health and energy of one side after a round.
+priv fn Match.settle(mut m: Match, side: u64, strike: Strike, taken: f64) {
     let state = m.sides[side]
     let me = fighter(state.fighter)
-    let hp = std.f64.max(0.0, state.hp - taken)
-    let income = energy_income(me.skill, strike.class, strike.is_overclocked)
-    m.sides[side].hp = if hp > 0.0 { std.f64.min(me.hp, hp + strike.healed) } else { 0.0 }
-    m.sides[side].energy = std.num.min(state.energy - state.cost_of(pick) + income, MAX_ENERGY)
+    let income = energy_income(me.skill, strike.kind, strike.is_overclocked)
+    m.sides[side].hp = std.f64.max(0.0, state.hp - taken)
+    m.sides[side].energy = std.num.min(state.energy - strike.cost + income, MAX_ENERGY)
     m.sides[side].total_tokens += strike.tokens
-    for lane in 0..LANE_COUNT { m.sides[side].lanes[lane] += lane_fall(lane, pick) }
 }
 
 priv fn strike_of(s: Side, pick: Pick, me: Attack, foe: Attack) -> Strike {
-    let piece = match pick {
-        .Guard => s.hand[0]
-        .Slot(slot) => s.hand[slot]
-    }
+    let prompt = if pick is .Slot(slot) { s.hand[slot] } else { s.hand[0] }
     Strike {
-        class: me.class, piece, is_overclocked: me.is_overclocked, is_perfect_fit: me.is_perfect_fit,
-        tokens: me.tokens, is_right: me.is_right,
-        damage: damage(me, foe), healed: heal(me.fighter.skill, me.class, me.is_overclocked),
+        kind: me.kind, prompt, is_overclocked: me.is_overclocked, tokens: me.tokens, cost: s.cost_of(me),
+        is_cut_off: me.is_cut_off, is_right: me.is_right, damage: damage(me, foe),
     }
 }

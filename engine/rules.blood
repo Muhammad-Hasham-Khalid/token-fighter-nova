@@ -1,52 +1,45 @@
-/// The token estimator and the damage formula. Every balance value is a constant here.
+/// The token estimator, the price of tokens in energy and the damage of a round.
+/// Every balance value is a constant here.
 namespace engine
 
 const REFERENCE_KILO_TOKENS: f64 = 47.0
 const REFERENCE_PRICE: f64 = 7.3
-const TALK_POWER: f64 = 0.45
+const TALK_POWER: f64 = 0.25
 const PRICE_POWER: f64 = 0.07
 const BEST_INDEX: f64 = 61.0
 const TOKEN_CAP: f64 = 65536.0
-const DAMAGE_SCALE: f64 = 0.68
-const DAMAGE_POWER: f64 = 0.4
-const QUICK_COST: f64 = 3.0
-const DEEP_COST: f64 = 7.0
-pub const WRONG_SHARE: f64 = 0.4
-const FIRST_BONUS: f64 = 1.15
-const GUARD_PASS: f64 = 0.2
-const GUARD_RETURN: f64 = 0.4
-const GUARD_BREAK: f64 = 1.4
-const CUT: f64 = 0.65
-const CUT_MIN: f64 = 0.2
-const CUT_MAX: f64 = 0.85
-/// The visible size of an average prompt of each class. This size has the base cost.
-const QUICK_SIZE: f64 = 317.0
-const DEEP_SIZE: f64 = 5264.0
-const SIZE_POWER: f64 = 0.3
+const DAMAGE_SCALE: f64 = 2.4
+const DAMAGE_POWER: f64 = 0.35
+/// Energy for an answer of 1,000 tokens. Four times the tokens need twice the energy.
+const ENERGY_PER_ROOT: f64 = 2.2
+const ENERGY_TOKENS: f64 = 1000.0
 pub const MAX_ENERGY: u64 = 14
+pub const WRONG_SHARE: f64 = 0.4
+/// What is left of the hit when the energy ran out before the answer was done.
+pub const CUT_OFF_SHARE: f64 = 0.5
+pub const GUARD_PASS: f64 = 0.5
 /// At this health or less the skill of a fighter is on.
 pub const OVERCLOCK_HP: f64 = 40.0
-const QUICK_SKILL_BONUS: f64 = 1.3
+/// From this size an answer counts as long.
+pub const LONG_ANSWER: f64 = 5000.0
+const SMALL_ANSWER: f64 = 2000.0
+const SMALL_ANSWER_BONUS: f64 = 2.0
 const SOLID_GROUND_TAKES: f64 = 0.82
-const SOLAR_BONUS: f64 = 1.375
-const LONG_DECODE_CUT: f64 = 0.4
-const LONG_HAUL_CUT_MAX: f64 = 0.4
+const SOLAR_BONUS: f64 = 1.3
+const VOLTA_SHARE: f64 = 0.5
+const ECLIPSE_PASS: f64 = 0.25
+const LONG_HAUL_PASS: f64 = 0.75
 const SAGA_THINKING: f64 = 1.3
-/// A prompt that uses all the energy of a side, to the last cell.
-pub const FIT_BONUS: f64 = 1.4
-/// The cost shows the length of the answer and only a little of the thinking. The rest is for the
-/// player to work out from the prompt.
-const VISIBLE_THINKING: f64 = 0.25
 
 /// One side of a round, after the dice.
 @derive(Copy)
 pub struct Attack {
     pub fighter: Fighter
-    pub class: Class
+    pub kind: Kind
     pub tokens: f64
     pub is_right: bool
+    pub is_cut_off: bool
     pub is_overclocked: bool
-    pub is_perfect_fit: bool
 }
 
 pub fn Attack.uses(a: Attack, skill: Skill) -> bool { a.is_overclocked && a.fighter.skill == skill }
@@ -57,94 +50,62 @@ pub fn Fighter.talk_factor(f: Fighter) -> f64 {
 
 pub fn Fighter.quality(f: Fighter) -> f64 { 0.65 + 0.35 * (f.index / BEST_INDEX) }
 
+/// The tokens of a whole answer, thinking included.
 pub fn Fighter.tokens(f: Fighter, c: Card, roll: f64, is_overclocked: bool) -> f64 {
     let boost = if is_overclocked && f.skill == .EpicSaga { SAGA_THINKING } else { 1.0 }
     std.f64.min((c.answer + c.thinking * f.talk_factor() * boost) * roll, TOKEN_CAP)
+}
+
+/// What tokens cost this fighter, compared with an average one.
+pub fn Fighter.thirst(f: Fighter) -> f64 { std.f64.pow(f.price / REFERENCE_PRICE, PRICE_POWER) }
+
+/// Energy for an answer. It can be more than a side has.
+pub fn Fighter.energy_for(f: Fighter, tokens: f64) -> u64 {
+    let energy = ENERGY_PER_ROOT * f.thirst() * std.f64.sqrt(tokens / ENERGY_TOKENS)
+    std.num.max(std.f64.round(energy).to_u64(), 1)
+}
+
+/// The tokens that this energy pays for.
+pub fn Fighter.tokens_within(f: Fighter, energy: u64) -> f64 {
+    let root = energy.to_f64() / (ENERGY_PER_ROOT * f.thirst())
+    root * root * ENERGY_TOKENS
 }
 
 pub fn Fighter.base_damage(f: Fighter, tokens: f64) -> f64 {
     DAMAGE_SCALE * std.f64.pow(tokens, DAMAGE_POWER) * f.quality()
 }
 
-pub fn Fighter.finish_time(f: Fighter, tokens: f64) -> f64 { f.first_answer + tokens / f.speed }
-
-/// Energy for an average prompt of a class, before rounding.
-priv fn Fighter.base_cost(f: Fighter, class: Class) -> f64 {
-    let base = match class {
-        .Guard => 0.0
-        .Quick => QUICK_COST
-        .Deep => DEEP_COST
-    }
-    base * std.f64.pow(f.price / REFERENCE_PRICE, PRICE_POWER)
-}
-
-pub fn Fighter.cost(f: Fighter, class: Class) -> u64 { std.f64.round(f.base_cost(class)).to_u64() }
-
-/// Energy for one prompt. A longer prompt is a larger piece, so it costs more.
-pub fn Fighter.piece_cost(f: Fighter, c: Card) -> u64 {
-    let average = if c.class == .Quick { QUICK_SIZE } else { DEEP_SIZE }
-    let size = std.f64.pow((c.answer + c.thinking * VISIBLE_THINKING) / average, SIZE_POWER)
-    std.num.clamp(std.f64.round(f.base_cost(c.class) * size).to_u64(), 1, MAX_ENERGY)
-}
-
-pub fn Fighter.chance_right(f: Fighter, class: Class) -> f64 {
+pub fn Fighter.chance_right(f: Fighter, is_hard: bool) -> f64 {
     let share = f.index / BEST_INDEX
-    if class == .Quick { 0.8 + 0.18 * share } else { 0.5 + 0.42 * share }
+    if is_hard { 0.5 + 0.42 * share } else { 0.8 + 0.18 * share }
 }
 
-/// The part of a Deep answer that a Quick card cuts off.
-pub fn cut_share(quick: Fighter, deep: Fighter) -> f64 {
-    std.f64.clamp(CUT * std.f64.sqrt(quick.speed / deep.speed), CUT_MIN, CUT_MAX)
-}
-
-pub fn Attack.finishes_before(me: Attack, foe: Attack) -> bool {
-    if me.uses(.SolarFlare) != foe.uses(.SolarFlare) { return me.uses(.SolarFlare) }
-    me.fighter.finish_time(me.tokens) < foe.fighter.finish_time(foe.tokens)
-}
-
-/// Damage before the class table.
+/// Damage before the other side has any say in it.
 pub fn Attack.raw_damage(a: Attack) -> f64 {
-    let has_bonus = a.class == .Quick && (a.uses(.FiveSevenFive) || a.uses(.Volta))
-    let bonus = if has_bonus { QUICK_SKILL_BONUS } else { 1.0 }
-    let fit = if a.is_perfect_fit { FIT_BONUS } else { 1.0 }
-    a.fighter.base_damage(a.tokens) * bonus * fit * (if a.is_right { 1.0 } else { WRONG_SHARE })
+    if a.kind != .Prompt { return 0.0 }
+    let is_small_poem = a.uses(.FiveSevenFive) && a.tokens < SMALL_ANSWER
+    let bonus = if is_small_poem { SMALL_ANSWER_BONUS } else { 1.0 }
+    let finished = if a.is_cut_off && !a.uses(.LongDecode) { CUT_OFF_SHARE } else { 1.0 }
+    a.fighter.base_damage(a.tokens) * bonus * finished * (if a.is_right { 1.0 } else { WRONG_SHARE })
 }
 
-/// The part of the Deep answer of `deep` that `quick` cuts off, with skills.
-priv fn cut_with_skills(quick: Attack, deep: Attack) -> f64 {
-    let cut = cut_share(quick.fighter, deep.fighter)
-    if deep.uses(.LongDecode) { return cut * LONG_DECODE_CUT }
-    if deep.uses(.LongHaul) { return std.f64.min(cut, LONG_HAUL_CUT_MAX) }
-    cut
-}
-
-priv fn first_bonus(a: Attack) -> f64 { if a.uses(.SolarFlare) { SOLAR_BONUS } else { FIRST_BONUS } }
-
-/// The class table: what `me` does to `foe` for each point of raw damage.
-/// A guard returns damage from the raw damage of `foe`, all others use their own.
-pub fn class_factor(me: Attack, foe: Attack) -> f64 {
-    match (me.class, foe.class) {
-        (.Guard, .Quick) => GUARD_RETURN
-        (.Guard, _) => 0.0
-        (.Quick, .Guard) => if foe.uses(.Eclipse) { 0.0 } else { GUARD_PASS }
-        (.Deep, .Guard) => GUARD_BREAK
-        (.Quick, .Deep) => 1.0
-        (.Deep, .Quick) => 1.0 - cut_with_skills(foe, me)
-        _ => if me.finishes_before(foe) { first_bonus(me) } else { 1.0 }
+/// The part of the hit of `me` that lands. Between two prompts the one with more tokens wins.
+pub fn landing_share(me: Attack, foe: Attack) -> f64 {
+    match foe.kind {
+        .Nothing => 1.0
+        .Guard => {
+            if foe.uses(.Eclipse) { return ECLIPSE_PASS }
+            if me.uses(.LongHaul) { LONG_HAUL_PASS } else { GUARD_PASS }
+        }
+        .Prompt => {
+            if me.tokens > foe.tokens { return if me.uses(.SolarFlare) { SOLAR_BONUS } else { 1.0 } }
+            if me.uses(.Volta) { VOLTA_SHARE } else { 0.0 }
+        }
     }
 }
 
 /// Damage that `me` does to `foe` in one round.
 pub fn damage(me: Attack, foe: Attack) -> f64 {
-    let source = if me.class == .Guard { foe } else { me }
-    if source.class == .Guard { return 0.0 }
     let taken = if foe.uses(.SolidGround) { SOLID_GROUND_TAKES } else { 1.0 }
-    source.raw_damage() * class_factor(me, foe) * taken
-}
-
-/// The average share of raw damage left after right and wrong answers.
-pub fn Attack.expected_accuracy(a: Attack) -> f64 {
-    if a.uses(.Masterwork) { return 1.0 }
-    let chance = a.fighter.chance_right(a.class)
-    chance + (1.0 - chance) * WRONG_SHARE
+    me.raw_damage() * landing_share(me, foe) * taken
 }

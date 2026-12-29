@@ -1,11 +1,19 @@
-/// The balance test. Each command prints rows of "label win-share rounds" for scripts/balance.py.
+/// The balance test. Each command prints rows for scripts/balance.py: a label, the win share of
+/// the first player, rounds for each match, the shares of prompts, guards and rests, and the share
+/// of prompts that were cut off.
 namespace balance
 
 const SEED: u64 = 1000
 const DEFAULT_COUNT: u64 = 100
 
+priv fn share(part: u64, whole: u64) -> f64 { part.to_f64() / std.f64.max(whole.to_f64(), 1.0) }
+
 priv fn row(label: str, tally: Tally) -> str {
-    "$label ${tally.share()} ${tally.rounds.to_f64() / tally.matches.to_f64()}\n"
+    let actions = tally.kinds[0] + tally.kinds[1] + tally.kinds[2]
+    let out = "$label ${tally.wins / tally.matches.to_f64()} ${share(tally.rounds, tally.matches)}"
+    for kind in tally.kinds { out.push(" ${share(kind, actions)}") }
+    out.push(" ${share(tally.cut_offs, tally.kinds[0])}\n")
+    out
 }
 
 /// One fighter against all twelve.
@@ -20,7 +28,7 @@ priv fn fighter_rows(id: u64, count: u64) -> str {
 
 /// Two kinds of player, with the same fighter on both sides, over all fighters.
 priv fn mirror_row(label: str, players: [Player; 2], count: u64) -> str {
-    let total = Tally { wins: 0.0, matches: 0, rounds: 0 }
+    let total = Tally.new(0)
     for id in 0..engine.FIGHTER_COUNT { total.add(play_many(players, [id, id], SEED + id * 1000, count)) }
     row(label, total)
 }
@@ -31,17 +39,13 @@ priv fn question_players(name: str) -> Option<[Player; 2]> {
         "medium-easy" => .Some([level_player(.Medium), level_player(.Easy)])
         "hard-medium" => .Some([hard, level_player(.Medium)])
         "hard-easy" => .Some([hard, level_player(.Easy)])
-        "always-deep" => .Some([.AlwaysDeep, hard])
-        "always-quick" => .Some([.AlwaysQuick, hard])
         "always-largest" => .Some([.AlwaysLargest, hard])
-        "reader-guesser" => .Some([planner(1.0), planner(0.5)])
-        "reader-misreader" => .Some([planner(1.0), planner(0.0)])
+        "always-paid" => .Some([.AlwaysLargestPaid, hard])
+        "always-guard" => .Some([.AlwaysGuard, hard])
+        "reader-guesser" => .Some([planner(0.0), planner(1.0)])
+        "reader-misreader" => .Some([planner(0.0), planner(3.0)])
         _ => .None
     }
-}
-
-priv fn planner(card_skill: f64) -> Player {
-    .Planner { policy: engine.Policy { depth: TEST_DEPTH, random_share: 0.0, card_skill }, has_memory: false }
 }
 
 pub fn main() -> u8 fails { std.sys.IoError } {

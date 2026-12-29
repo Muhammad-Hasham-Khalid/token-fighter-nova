@@ -1,18 +1,20 @@
 /// The fight screen: how both fighters move and what the round did.
 namespace web
 
+const PROMPT_MARGIN: i64 = 24
 const FLASH_SECONDS: f64 = 0.12
 const FREEZE_SECONDS: f64 = 0.2
 const HURT_SECONDS: f64 = 0.45
-const DASH_SECONDS: f64 = 0.35
-const RETURN_SECONDS: f64 = 0.3
-const BUBBLE_BOTTOM: i64 = 140
-/// How far a Quick attack runs, and how far a Deep attack steps.
-const QUICK_REACH: f64 = 290.0
-const DEEP_REACH: f64 = 60.0
-const PUSH_BACK: f64 = 26.0
-/// The part of an attack animation before the weapon lands.
+const CLASH_SECONDS: f64 = 0.3
+const HIT_WORD_SECONDS: f64 = 1.4
+/// The part of an attack animation before the shot leaves.
 const SWING_SECONDS: f64 = 0.3
+const DOUBT_SECONDS: f64 = 0.6
+const BUBBLE_BOTTOM: i64 = 140
+const STEP_FORWARD: f64 = 34.0
+const PUSH_BACK: f64 = 26.0
+/// The rounds that still show the main rule.
+const HINT_ROUNDS: u64 = 3
 
 priv fn facing_of(side: u64) -> i64 { if side == 0 { 1 } else { -1 } }
 
@@ -29,38 +31,24 @@ priv fn action_in_show(scene: Scene, side: u64, clock: f64) -> (Action, f64) {
     if scene.knockout_clock(side, clock) is .Some(since) {
         if since >= 0.0 { return (.Down, since) }
     }
-    let foe = scene.report.strikes[1 - side]
-    if scene.impact_clock(1 - side, clock) is .Some(since_hit) {
-        let is_hurt = foe.damage > 0.0 && scene.report.strikes[side].class != .Guard || foe.class == .Deep
-        if is_hurt && since_hit >= 0.0 && since_hit < HURT_SECONDS { return (.Hurt, since_hit) }
-    }
-    let strike = scene.report.strikes[side]
-    if strike.class == .Guard { return (.Idle, clock) }
-    if scene.impact_clock(side, clock) is .Some(since_hit) {
-        let action: Action = if strike.class == .Quick { .Quick } else { .Deep }
-        let since_swing = since_hit + SWING_SECONDS
-        if since_swing >= 0.0 && since_hit < HURT_SECONDS { return (action, since_swing) }
-        if strike.class == .Quick && since_hit > -SWING_SECONDS - DASH_SECONDS && since_hit < 0.0 { return (.Run, clock) }
-    }
-    (.Idle, clock)
+    let since_hit = clock - IMPACT_AT
+    let is_hit = scene.report.strikes[1 - side].damage > 0.0
+    if is_hit && since_hit >= 0.0 && since_hit < HURT_SECONDS { return (.Hurt, since_hit) }
+    let since_swing = clock - LAUNCH_AT + SWING_SECONDS
+    if !scene.has_prompt(side) || since_swing < 0.0 || since_hit >= 0.0 { return (.Idle, clock) }
+    (if is_long(scene.report.strikes[side]) { .Long } else { .Short }, since_swing)
 }
 
-/// An attack moves forward and back. A hit pushes back.
+/// An attack steps forward and back. A hit pushes back.
 priv fn step_in_show(scene: Scene, side: u64, clock: f64) -> i64 {
     let step = 0.0
-    if scene.impact_clock(side, clock) is .Some(since_hit) {
-        let reach = match scene.report.strikes[side].class {
-            .Quick => QUICK_REACH
-            .Deep => DEEP_REACH
-            .Guard => 0.0
-        }
-        let forward = std.f64.smoothstep(-SWING_SECONDS - DASH_SECONDS, -SWING_SECONDS + 0.1, since_hit)
-        let back = std.f64.smoothstep(HURT_SECONDS, HURT_SECONDS + RETURN_SECONDS, since_hit)
-        step += reach * (forward - back)
+    if scene.has_prompt(side) {
+        let forward = std.f64.smoothstep(LAUNCH_AT - SWING_SECONDS, LAUNCH_AT, clock)
+        step += STEP_FORWARD * (forward - std.f64.smoothstep(IMPACT_AT, IMPACT_AT + HURT_SECONDS, clock))
     }
-    if scene.impact_clock(1 - side, clock) is .Some(since_hit) {
-        let is_hit = since_hit >= 0.0 && scene.report.strikes[1 - side].damage > 0.0
-        if is_hit { step -= PUSH_BACK * std.f64.max(0.0, 1.0 - since_hit / 0.5) }
+    let since_hit = clock - IMPACT_AT
+    if since_hit >= 0.0 && scene.report.strikes[1 - side].damage > 0.0 {
+        step -= PUSH_BACK * std.f64.max(0.0, 1.0 - since_hit / 0.5)
     }
     std.f64.round(step).to_i64()
 }
@@ -73,42 +61,51 @@ priv fn Game.draw_fighter_in_show(g: Game, mut c: Canvas, scene: Scene, side: u6
         is_overclocked: (scene.report.strikes[side].is_overclocked || has_woken) && act.0 != .Down, ..g.sprite(side)
     }
     Sprite { x: sprite.x + step_in_show(scene, side, clock) * sprite.facing, ..sprite }.draw(mut c)
-    if scene.report.strikes[side].class == .Guard { draw_guard(mut c, scene, side, clock) }
+    if !is_revealed(clock) || clock >= scene.fight_seconds() { return }
+    match scene.report.strikes[side].kind {
+        .Guard => draw_guard(mut c, scene, side, clock)
+        .Nothing => if clock < IMPACT_AT { draw_rest(mut c, FIGHTER_X[side], clock) }
+        .Prompt => {}
+    }
 }
 
 priv fn draw_guard(mut c: Canvas, scene: Scene, side: u64, clock: f64) {
-    let since_hit = scene.impact_clock(1 - side, clock) ?? -1.0
-    let is_broken = scene.report.strikes[1 - side].class == .Deep && since_hit >= 0.0
-    if is_broken || !is_revealed(clock) { return }
-    let is_struck = since_hit >= 0.0 && since_hit < 0.25
+    let since_hit = clock - IMPACT_AT
+    let is_struck = scene.has_prompt(1 - side) && since_hit >= 0.0 && since_hit < 0.25
     draw_shield(mut c, FIGHTER_X[side], facing_of(side), if is_struck { 1.0 } else { 0.55 })
 }
 
 /// A large hit holds the picture still for a moment.
 priv fn frozen_clock(scene: Scene, clock: f64) -> f64 {
-    for side in 0u64..2 {
-        if scene.report.strikes[side].damage >= BIG_HIT {
-            let since_hit = scene.impact_clock(side, clock) ?? -1.0
-            if since_hit >= 0.0 && since_hit < FREEZE_SECONDS { return clock - since_hit }
-        }
-    }
-    clock
+    let since_hit = clock - IMPACT_AT
+    let is_large = scene.report.strikes[0].damage >= BIG_HIT || scene.report.strikes[1].damage >= BIG_HIT
+    if is_large && since_hit >= 0.0 && since_hit < FREEZE_SECONDS { IMPACT_AT } else { clock }
 }
 
-/// What a player should know about the result of an action, in a few words.
+/// What a player should learn from this round, in a few words.
 priv fn effect_note(report: engine.RoundReport, side: u64) -> str {
     let mine = report.strikes[side]
     let theirs = report.strikes[1 - side]
-    if !mine.is_right { return "Wrong answer: only 40% damage" }
-    match (mine.class, theirs.class) {
-        (.Guard, .Quick) => "Blocks Quick, sends some back"
-        (.Guard, .Deep) => "Deep breaks the guard"
-        (.Guard, .Guard) => "Nothing to block"
-        (.Quick, .Guard) => "Most of it was blocked"
-        (.Deep, .Guard) => "Breaks the guard: +40%"
-        (.Quick, .Deep) => "Cuts the Deep answer short"
-        (.Deep, .Quick) => "Cut short by Quick"
-        _ => if report.first == side { "Finished first: bonus damage" } else { "Finished second" }
+    match mine.kind {
+        .Nothing => return "Rested: +${engine.REST_ENERGY} energy"
+        .Guard => return if theirs.kind == .Prompt { "Guard held off part of the hit" } else { "Nothing to block" }
+        .Prompt => {}
+    }
+    if theirs.kind == .Prompt && mine.tokens <= theirs.tokens { return "Fewer tokens: lost the clash" }
+    if !mine.is_right { return "Wrong answer: 40% damage" }
+    if mine.is_cut_off { return "Out of energy: cut off" }
+    match theirs.kind {
+        .Prompt => "More tokens: won the clash"
+        .Guard => "Guard held off part of it"
+        .Nothing => "Free hit"
+    }
+}
+
+priv fn kind_label(kind: engine.Kind) -> str {
+    match kind {
+        .Prompt => "PROMPT"
+        .Guard => "GUARD"
+        .Nothing => "DOES NOTHING"
     }
 }
 
@@ -117,44 +114,85 @@ priv fn draw_played(mut c: Canvas, scene: Scene, side: u64, clock: f64) {
     let strike = scene.report.strikes[side]
     let tray = tray_region(side)
     let box = Region { x: tray.x + 4, y: tray.y + 4, width: tray.width - 12, height: tray.height - 12 }
-    let since_start = scene.strike_clock(side, clock)
-    let is_hit = if scene.impact_clock(side, clock) is .Some(at) { at >= 0.0 } else { is_revealed(clock) }
-    c.panel(box, PAPER, mix(PAPER, class_color(strike.class), 70), INK)
-    c.gradient(box.x + 2, box.y + 2, box.width - 4, 32, class_color(strike.class), class_shade(strike.class))
-    c.text_center(.Label, box.center(), box.y + 5, class_name(strike.class), INK)
-    if strike.class == .Guard {
-        c.shout(.Shout, box.center(), box.y + 62, "+${engine.GUARD_ENERGY} ENERGY", GUARD)
+    let color = match strike.kind {
+        .Prompt => GOLD
+        .Guard => GUARD
+        .Nothing => 0xc9b8e8
+    }
+    c.panel(box, PAPER, mix(PAPER, color, 70), INK)
+    c.gradient(box.x + 2, box.y + 2, box.width - 4, 32, color, mix(color, INK, 70))
+    c.text_center(.Label, box.center(), box.y + 5, kind_label(strike.kind), INK)
+    if strike.kind == .Prompt {
+        let text = strike.prompt.text()
+        let font: Font = if Font.Body.wrap(text, box.width - PROMPT_MARGIN).len() > 1 { .Small } else { .Body }
+        let lines = font.wrap(text, box.width - PROMPT_MARGIN)
+        for i in 0..lines.len() { c.text_center(font, box.center(), box.y + 36 + i.to_i64() * 19, lines[i], INK) }
+        c.shout(.Shout, box.center(), box.y + 78, grouped(scene.shown_tokens(side, clock)), WHITE)
+        c.text_center(.Small, box.center(), box.y + 157, "TOKENS", FADED)
     } else {
-        let lines = Font.Body.wrap(strike.piece.prompt(), box.width - 40)
-        for i in 0..lines.len() { c.text_center(.Body, box.center(), box.y + 36 + i.to_i64() * 23, lines[i], INK) }
-        let shown = strike.tokens * (if since_start is .Some(at) { charge(at) } else { 0.0 })
-        c.shout(.Shout, box.center(), box.y + 86, grouped(shown), WHITE)
-        c.text_center(.Small, box.center(), box.y + 160, "TOKENS", FADED)
+        let line = spoken_line(scene, side)
+        c.text_center(.Body, box.center(), box.y + 80, "\"$line\"", INK)
     }
-    if !is_hit { return }
+    if clock < (if scene.is_quiet() { REVEAL_SECONDS } else { IMPACT_AT }) { return }
     c.text(.Body, box.x + 14, box.y + box.height - 32, effect_note(scene.report, side), INK)
-    c.text_right(.Label, box.x + box.width - 14, box.y + box.height - 34, "${grouped(strike.damage)} DMG", DANGER)
-}
-
-priv fn draw_strike(mut c: Canvas, scene: Scene, side: u64, since_start: f64) {
-    let strike = scene.report.strikes[side]
-    if strike.class != .Guard && strike.is_right { draw_pieces(mut c, side, strike, since_start) }
-    let progress = std.f64.clamp((since_start - 0.4) / (WINDUP_SECONDS - 0.4), 0.0, 1.0)
-    if !strike.is_right && progress > 0.0 && progress < 1.0 {
-        let x = std.f64.lerp(FIGHTER_X[side].to_f64(), FIGHTER_X[1 - side].to_f64(), progress).to_i64()
-        draw_duck(mut c, x, 230 - (std.f64.sin(progress * std.f64.PI) * 80.0).to_i64(), facing_of(side))
+    if strike.kind == .Prompt {
+        c.text_right(.Label, box.x + box.width - 14, box.y + box.height - 34, "${grouped(strike.damage)} DMG", DANGER)
     }
-    if since_start >= WINDUP_SECONDS { return draw_hit(mut c, scene.report, side, since_start - WINDUP_SECONDS) }
-    draw_bubble(mut c, FIGHTER_X[side], BUBBLE_BOTTOM, spoken_line(scene, side))
 }
 
 priv fn spoken_line(scene: Scene, side: u64) -> str {
     let voice = engine.persona(scene.fighters[side])
-    match scene.report.strikes[side].class {
-        .Quick => voice.quick_line.to_owned()
-        .Deep => voice.deep_line.to_owned()
+    let strike = scene.report.strikes[side]
+    match strike.kind {
         .Guard => voice.guard_line.to_owned()
+        .Nothing => voice.rest_line.to_owned()
+        .Prompt => if is_long(strike) { voice.long_line.to_owned() } else { voice.short_line.to_owned() }
     }
+}
+
+/// The answer of one side: it grows, flies to the middle and maybe on to the other fighter.
+priv fn draw_answer(mut c: Canvas, scene: Scene, side: u64, clock: f64) {
+    let strike = scene.report.strikes[side]
+    if strike.kind != .Prompt || !is_revealed(clock) { return }
+    let seems_right = strike.is_right || clock < LAUNCH_AT - DOUBT_SECONDS
+    let size = shot_size(scene.shown_tokens(side, clock))
+    let shot = Shot { fighter: scene.fighters[side], size, facing: facing_of(side), is_right: seems_right, clock }
+    let home = FIGHTER_X[side]
+    let middle = WIDTH / 2
+    if clock < LAUNCH_AT {
+        shot.draw_charge(mut c, home)
+        if !seems_right { draw_doubt(mut c, home, clock) }
+        return
+    }
+    if clock < CLASH_AT {
+        let progress = (clock - LAUNCH_AT) / (CLASH_AT - LAUNCH_AT)
+        return shot.draw_flight(mut c, Flight { home, from: home, to: middle, progress })
+    }
+    if !scene.goes_through(side) { return draw_burst(mut c, shot.fighter, middle, clock - CLASH_AT, size) }
+    if clock < IMPACT_AT {
+        let progress = (clock - CLASH_AT) / (IMPACT_AT - CLASH_AT)
+        return shot.draw_flight(mut c, Flight { home, from: middle, to: FIGHTER_X[1 - side], progress })
+    }
+    draw_burst(mut c, shot.fighter, FIGHTER_X[1 - side], clock - IMPACT_AT, size)
+}
+
+priv fn draw_clash_star(mut c: Canvas, scene: Scene, clock: f64) {
+    let since = clock - CLASH_AT
+    if !scene.is_clash() || since < 0.0 || since >= CLASH_SECONDS { return }
+    let winner: u64 = if scene.report.strikes[0].tokens >= scene.report.strikes[1].tokens { 0 } else { 1 }
+    draw_clash(mut c, WIDTH / 2, since, signature_color(scene.fighters[winner]))
+}
+
+/// The words over a side: a mistake, or the hit.
+priv fn draw_words(mut c: Canvas, scene: Scene, side: u64, clock: f64) {
+    let strike = scene.report.strikes[side]
+    let since_hit = clock - IMPACT_AT
+    let is_over = since_hit >= HIT_WORD_SECONDS
+    if clock < LAUNCH_AT - DOUBT_SECONDS { return draw_bubble(mut c, FIGHTER_X[side], BUBBLE_BOTTOM, spoken_line(scene, side)) }
+    if strike.kind != .Prompt || is_over { return }
+    if since_hit >= 0.0 && strike.damage > 0.0 { draw_hit(mut c, side, scene.fighters[side], strike, since_hit) }
+    if !strike.is_right { return draw_event(mut c, side, "HALLUCINATION!") }
+    if strike.is_cut_off { draw_event(mut c, side, "OUT OF ENERGY!") }
 }
 
 /// The moment that a skill turns on.
@@ -179,48 +217,47 @@ priv fn draw_awakening(mut c: Canvas, scene: Scene, clock: f64) {
     }
 }
 
+/// Shakes and flashes the stage after a large hit.
+priv fn draw_shock(mut c: Canvas, scene: Scene, since_hit: f64) {
+    for side in 0u64..2 {
+        let damage = scene.report.strikes[side].damage
+        let offset = shake_offset(damage, since_hit)
+        if offset != (0, 0) {
+            c.shift(offset.0, offset.1)
+            draw_match_stage(mut c)
+        }
+        if damage >= BIG_HIT && since_hit >= 0.0 && since_hit < FLASH_SECONDS { draw_impact_frame(mut c, FIGHTER_X[1 - side]) }
+    }
+}
+
 priv fn Game.draw_show(g: Game, mut c: Canvas, scene: Scene) {
     let clock = if g.is_calm { g.clock } else { frozen_clock(scene, g.clock) }
     draw_match_stage(mut c)
-    if !g.is_calm {
-        for side in 0u64..2 {
-            let since_hit = scene.impact_clock(side, g.clock) ?? -1.0
-            let damage = scene.report.strikes[side].damage
-            let offset = shake_offset(damage, since_hit)
-            if offset != (0, 0) {
-                c.shift(offset.0, offset.1)
-                draw_match_stage(mut c)
-            }
-            if damage >= BIG_HIT && since_hit >= 0.0 && since_hit < FLASH_SECONDS { draw_impact_frame(mut c, FIGHTER_X[1 - side]) }
-        }
-    }
+    if !g.is_calm { draw_shock(mut c, scene, g.clock - IMPACT_AT) }
     for side in 0u64..2 { g.draw_fighter_in_show(mut c, scene, side, clock) }
-    for side in 0u64..2 {
-        if scene.strike_clock(side, clock) is .Some(since_start) {
-            if is_in_strike(since_start) { draw_strike(mut c, scene, side, since_start) }
-        }
+    if clock < scene.fight_seconds() {
+        for side in 0u64..2 { draw_answer(mut c, scene, side, clock) }
+        draw_clash_star(mut c, scene, clock)
+        for side in 0u64..2 { draw_words(mut c, scene, side, clock) }
     }
     draw_awakening(mut c, scene, clock)
     c.shift(0, 0)
     c.rect(0, TRAY_Y - 2, WIDTH, HEIGHT - TRAY_Y + 2, INK)
     for side in 0u64..2 {
         draw_played(mut c, scene, side, clock)
-        draw_status(mut c, side, g.before.sides[side], scene.shown_hp(side, clock))
+        let state = g.before.sides[side]
+        draw_status(mut c, side, engine.Side { energy: scene.shown_energy(side, state.energy, clock), ..state }, scene.shown_hp(side, clock))
     }
 }
 
-/// "Quick beats Deep beats Guard beats Quick", between the fighters.
-priv fn draw_class_hint(mut c: Canvas) {
-    let center = WIDTH / 2
-    let box = Region { x: center - 92, y: 196, width: 184, height: 88 }
+/// The main rule, between the fighters, until a player has seen it a few times.
+priv fn Game.draw_hint(g: Game, mut c: Canvas) {
+    if g.before.round > HINT_ROUNDS || g.mode == .Watch { return }
+    let box = Region { x: WIDTH / 2 - 132, y: 190, width: 264, height: 80 }
     c.panel(box, NIGHT_LIGHT, NIGHT, INK)
-    let rows: [[engine.Class; 2]; 3] = [[.Quick, .Deep], [.Deep, .Guard], [.Guard, .Quick]]
-    for i in 0u64..3 {
-        let y = box.y + 6 + i.to_i64() * 25
-        c.text_right(.Body, center - 27, y, class_name(rows[i][0]), class_color(rows[i][0]))
-        c.text_center(.Small, center, y + 2, "beats", PAPER)
-        c.text(.Body, center + 27, y, class_name(rows[i][1]), class_color(rows[i][1]))
-    }
+    c.text_center(.Label, box.center(), box.y + 5, "MORE TOKENS WINS", GOLD)
+    c.text_center(.Small, box.center(), box.y + 33, "Guess which prompt makes most.", WHITE)
+    c.text_center(.Small, box.center(), box.y + 52, "Tokens burn your energy.", PAPER)
 }
 
 /// Before the first round both fighters say hello, one after the other.
@@ -237,11 +274,11 @@ priv fn Game.draw_choice(g: Game, mut c: Canvas) {
     for side in 0u64..2 {
         Sprite { is_overclocked: g.before.sides[side].is_overclocked(), ..g.sprite(side) }.draw(mut c)
     }
-    draw_class_hint(mut c)
+    g.draw_hint(mut c)
     g.draw_intro(mut c)
     for side in 0u64..2 {
         draw_status(mut c, side, g.before.sides[side], g.before.sides[side].hp)
-        g.draw_tray(mut c, side)
+        g.draw_hand(mut c, side)
     }
 }
 

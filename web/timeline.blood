@@ -1,17 +1,23 @@
 /// When things happen while a round is shown. Everything follows from the round and the clock.
+/// Both answers grow at the same time, fly, meet in the middle, and the larger one goes on.
 namespace web
 
-const REVEAL_SECONDS: f64 = 0.9
-const STRIKE_SECONDS: f64 = 1.9
-/// From the start of a strike to its hit.
-pub const WINDUP_SECONDS: f64 = 1.2
-const TAIL_SECONDS: f64 = 0.7
-const QUIET_SECONDS: f64 = 2.0
+/// The picked prompts are on the screen before anything grows, so both can be read.
+const REVEAL_SECONDS: f64 = 1.0
+const RACE_SECONDS: f64 = 1.8
+const TO_CLASH_SECONDS: f64 = 0.35
+const TO_TARGET_SECONDS: f64 = 0.35
+const TAIL_SECONDS: f64 = 1.7
+const QUIET_SECONDS: f64 = 2.4
 const DRAIN_SECONDS: f64 = 0.35
+/// The race is slow at first, so a small answer stops early and the end stays exciting.
+const RACE_POWER: f64 = 2.2
 pub const OVERCLOCK_SECONDS: f64 = 1.8
-const TICK_SECONDS: f64 = 0.06
-pub const BIG_HIT: f64 = 25.0
-pub const MEDIUM_HIT: f64 = 10.0
+pub const LAUNCH_AT: f64 = REVEAL_SECONDS + RACE_SECONDS
+pub const CLASH_AT: f64 = LAUNCH_AT + TO_CLASH_SECONDS
+pub const IMPACT_AT: f64 = CLASH_AT + TO_TARGET_SECONDS
+pub const BIG_HIT: f64 = 45.0
+pub const MEDIUM_HIT: f64 = 22.0
 
 /// A finished round with all that the picture needs.
 @derive(Copy)
@@ -23,9 +29,9 @@ pub struct Scene {
     pub is_waking: [bool; 2]
 }
 
-/// A sound and the moment to play it.
+/// A sound, the fighter who makes it and the moment to play it.
 @derive(Copy)
-pub struct Cue { pub at: f64, pub sound: Sound }
+pub struct Cue { pub at: f64, pub sound: Sound, pub fighter: u64 }
 
 pub fn Scene.new(before: engine.Match, report: engine.RoundReport, after: engine.Match) -> Scene {
     let is_over = after.outcome != .Playing
@@ -39,109 +45,87 @@ pub fn Scene.new(before: engine.Match, report: engine.RoundReport, after: engine
     }
 }
 
-/// The side that strikes first on the screen. A knockout comes last, so nobody fights on after a fall.
-priv fn Scene.opener(s: Scene) -> u64 {
-    if s.hp_after[0] <= 0.0 && s.hp_after[1] > 0.0 { return 0 }
-    if s.hp_after[1] <= 0.0 && s.hp_after[0] > 0.0 { return 1 }
-    s.report.first
-}
+pub fn Scene.has_prompt(s: Scene, side: u64) -> bool { s.report.strikes[side].kind == .Prompt }
 
-/// The strikes that show something, in the order that they land.
-priv fn Scene.strike_order(s: Scene) -> Vec<u64> {
-    let order: Vec<u64> = []
-    for side in [s.opener(), 1 - s.opener()] {
-        let is_attack = s.report.strikes[side].class != .Guard
-        if is_attack || s.report.strikes[side].damage > 0.0 { order.push(side) }
-    }
-    order
+/// True when both sides sent an answer.
+pub fn Scene.is_clash(s: Scene) -> bool { s.has_prompt(0) && s.has_prompt(1) }
+
+/// True when nobody did anything that could hurt.
+pub fn Scene.is_quiet(s: Scene) -> bool { !s.has_prompt(0) && !s.has_prompt(1) }
+
+/// True when the answer of `side` gets to the other fighter.
+pub fn Scene.goes_through(s: Scene, side: u64) -> bool {
+    s.has_prompt(side) && (!s.is_clash() || s.report.strikes[side].damage > 0.0)
 }
 
 /// Seconds until the last hit has been shown.
-pub fn Scene.fight_seconds(s: Scene) -> f64 {
-    let count = s.strike_order().len()
-    if count == 0 { return QUIET_SECONDS }
-    REVEAL_SECONDS + count.to_f64() * STRIKE_SECONDS + TAIL_SECONDS
-}
+pub fn Scene.fight_seconds(s: Scene) -> f64 { if s.is_quiet() { QUIET_SECONDS } else { IMPACT_AT + TAIL_SECONDS } }
 
 pub fn Scene.seconds(s: Scene) -> f64 {
     s.fight_seconds() + (if s.is_waking[0] || s.is_waking[1] { OVERCLOCK_SECONDS } else { 0.0 })
 }
 
-/// Seconds since the strike of `side` began, or nothing when it has none.
-pub fn Scene.strike_clock(s: Scene, side: u64, clock: f64) -> Option<f64> {
-    let order = s.strike_order()
-    for i in 0..order.len() {
-        if order[i] == side { return .Some(clock - REVEAL_SECONDS - i.to_f64() * STRIKE_SECONDS) }
-    }
-    .None
-}
-
-/// Seconds since the strike of `side` landed. It is negative before that.
-pub fn Scene.impact_clock(s: Scene, side: u64, clock: f64) -> Option<f64> {
-    let .Some(since_start) = s.strike_clock(side, clock) else { return .None }
-    .Some(since_start - WINDUP_SECONDS)
-}
-
 pub fn is_revealed(clock: f64) -> bool { clock >= REVEAL_SECONDS }
 
-pub fn is_in_strike(since_start: f64) -> bool { since_start >= 0.0 && since_start < STRIKE_SECONDS }
+/// The tokens to show for `side`. Both counters climb together until the smaller answer is done.
+pub fn Scene.shown_tokens(s: Scene, side: u64, clock: f64) -> f64 {
+    let most = std.f64.max(s.report.strikes[0].tokens, s.report.strikes[1].tokens)
+    let progress = std.f64.clamp((clock - REVEAL_SECONDS) / (RACE_SECONDS * 0.92), 0.0, 1.0)
+    std.f64.min(s.report.strikes[side].tokens, most * std.f64.pow(progress, RACE_POWER))
+}
 
-/// How much of a strike is charged, from 0 to 1.
-pub fn charge(since_start: f64) -> f64 { std.f64.smoothstep(0.0, WINDUP_SECONDS * 0.9, since_start) }
+/// The energy to show for `side`. It drains while the answer grows.
+pub fn Scene.shown_energy(s: Scene, side: u64, before: u64, clock: f64) -> u64 {
+    let strike = s.report.strikes[side]
+    if strike.tokens <= 0.0 { return before }
+    let share = s.shown_tokens(side, clock) / strike.tokens
+    before - std.f64.round(strike.cost.to_f64() * std.f64.sqrt(share)).to_u64()
+}
 
 /// The health to show for `side`. It goes down only after the hit lands.
 pub fn Scene.shown_hp(s: Scene, side: u64, clock: f64) -> f64 {
-    let before = s.report.hp_before[side]
-    let since_hit = s.impact_clock(1 - side, clock) ?? (clock - REVEAL_SECONDS)
-    std.f64.lerp(before, s.hp_after[side], std.f64.clamp(since_hit / DRAIN_SECONDS, 0.0, 1.0))
+    std.f64.lerp(s.report.hp_before[side], s.hp_after[side], std.f64.clamp((clock - IMPACT_AT) / DRAIN_SECONDS, 0.0, 1.0))
 }
 
-/// Seconds since `side` was knocked out, if it was. After a double knockout both fall together.
+/// Seconds since `side` was knocked out, if it was.
 pub fn Scene.knockout_clock(s: Scene, side: u64, clock: f64) -> Option<f64> {
-    if s.hp_after[side] > 0.0 { return .None }
-    let last_impact = REVEAL_SECONDS + (s.strike_order().len().to_f64() - 1.0) * STRIKE_SECONDS + WINDUP_SECONDS
-    .Some(clock - last_impact)
+    if s.hp_after[side] > 0.0 { .None } else { .Some(clock - IMPACT_AT) }
 }
+
+pub fn is_long(strike: engine.Strike) -> bool { strike.tokens >= engine.LONG_ANSWER }
 
 pub fn hit_sound(damage: f64) -> Sound {
     if damage >= BIG_HIT { return .Kaboom }
     if damage >= MEDIUM_HIT { .Bam } else { .Pow }
 }
 
-/// The sound of the special event of a strike, if it has one.
-priv fn event_sound(mine: engine.Strike, theirs: engine.Strike) -> Option<Sound> {
-    if !mine.is_right { return .Some(.Quack) }
-    match (mine.class, theirs.class) {
-        (.Quick, .Deep) => .Some(.Interrupted)
-        (.Deep, .Guard) => .Some(.Crash)
-        (.Quick, .Guard) => .Some(.Block)
-        _ => .None
-    }
+/// The sounds that belong to what one side did.
+priv fn Scene.side_cues(s: Scene, side: u64) -> Vec<Cue> {
+    let fighter = s.fighters[side]
+    let strike = s.report.strikes[side]
+    // Two voices at the same moment cannot be told apart.
+    let cues: Vec<Cue> = [Cue { at: 0.15 + side.to_f64() * 0.4, sound: .Talk, fighter }]
+    if strike.kind == .Nothing { cues.push(Cue { at: REVEAL_SECONDS, sound: .Rest, fighter }) }
+    if strike.kind != .Prompt { return cues }
+    cues.push(Cue { at: REVEAL_SECONDS, sound: .Charge, fighter })
+    if !strike.is_right { cues.push(Cue { at: LAUNCH_AT - 0.5, sound: .Glitch, fighter }) }
+    if strike.is_cut_off { cues.push(Cue { at: LAUNCH_AT - 0.1, sound: .CutOff, fighter }) }
+    cues.push(Cue { at: LAUNCH_AT, sound: if is_long(strike) { .BigThrow } else { .Throw }, fighter })
+    if !s.goes_through(side) { return cues }
+    cues.push(Cue { at: IMPACT_AT, sound: if is_long(strike) { .BigHit } else { .Hit }, fighter })
+    if s.report.strikes[1 - side].kind == .Guard { cues.push(Cue { at: IMPACT_AT, sound: .Block, fighter }) }
+    cues.push(Cue { at: IMPACT_AT + 0.02, sound: hit_sound(strike.damage), fighter })
+    cues
 }
 
 /// All sounds of a round.
 pub fn Scene.cues(s: Scene) -> Vec<Cue> {
-    let cues: Vec<Cue> = []
-    let order = s.strike_order()
-    for i in 0..order.len() {
-        let side = order[i]
-        let start = REVEAL_SECONDS + i.to_f64() * STRIKE_SECONDS
-        let strike = s.report.strikes[side]
-        cues.push(Cue { at: start, sound: .Talk })
-        cues.push(Cue { at: start + WINDUP_SECONDS - 0.35, sound: .Whoosh })
-        cues.push(Cue { at: start + WINDUP_SECONDS, sound: hit_sound(strike.damage) })
-        if event_sound(strike, s.report.strikes[1 - side]) is .Some(sound) {
-            cues.push(Cue { at: start + WINDUP_SECONDS + 0.04, sound })
-        }
-        if strike.class != .Guard {
-            for step in 0u64..((WINDUP_SECONDS * 0.9 / TICK_SECONDS).to_u64()) {
-                cues.push(Cue { at: start + step.to_f64() * TICK_SECONDS, sound: .Tick })
-            }
-        }
+    let cues = s.side_cues(0)
+    for cue in s.side_cues(1) { cues.push(cue) }
+    if s.is_clash() { cues.push(Cue { at: CLASH_AT, sound: .Clash, fighter: 0 }) }
+    for side in 0u64..2 {
+        if s.hp_after[side] <= 0.0 { cues.push(Cue { at: IMPACT_AT + 0.25, sound: .Knockout, fighter: s.fighters[side] }) }
+        if s.is_waking[side] { cues.push(Cue { at: s.fight_seconds(), sound: .Overclock, fighter: s.fighters[side] }) }
     }
-    if s.hp_after[0] <= 0.0 || s.hp_after[1] <= 0.0 {
-        cues.push(Cue { at: s.fight_seconds() - TAIL_SECONDS - STRIKE_SECONDS + WINDUP_SECONDS + 0.2, sound: .Knockout })
-    }
-    if s.is_waking[0] || s.is_waking[1] { cues.push(Cue { at: s.fight_seconds(), sound: .Overclock }) }
     cues
 }

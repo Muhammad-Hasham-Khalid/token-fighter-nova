@@ -8,16 +8,18 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROGRAM = ROOT / ".scratch/balance"
 DATA = ROOT / "engine/data/fighters.json"
 LOWEST, HIGHEST = 0.40, 0.60
-TUNE_STEPS = 12
+# Each kind of action must be worth it this often.
+LEAST_USED = 0.10
+TUNE_STEPS = 6
 HEALTH_PER_WIN_SHARE = 45
 # Question, what the first player must win: at least, at most.
 QUESTIONS = {
     "medium-easy": ("Medium against Easy", 0.60, 1),
     "hard-medium": ("Hard against Medium", 0.55, 1),
     "hard-easy": ("Hard against Easy", 0.60, 1),
-    "always-deep": ("Always Deep against Hard", 0, 0.40),
-    "always-quick": ("Always Quick against Hard", 0, 0.40),
     "always-largest": ("Always the largest prompt against Hard", 0, 0.40),
+    "always-paid": ("Always the largest paid prompt against Hard", 0, 0.45),
+    "always-guard": ("Always Guard against Hard", 0, 0.20),
     "reader-guesser": ("Reads each prompt well against a guess", 0.55, 1),
     "reader-misreader": ("Reads each prompt well against badly", 0.60, 1),
 }
@@ -36,12 +38,12 @@ def run(name, matches):
 
 
 def play_pairs(pool, count, matches):
-    """Win share of each row fighter against each column fighter, and the average rounds."""
+    """Win share of each row fighter against each column fighter, and the averages of the other numbers."""
     rows = [row for part in pool.map(lambda fighter: run(fighter, matches), range(count)) for row in part]
     wins = [[0.0] * count for _ in range(count)]
-    for first, second, share, _ in rows:
+    for first, second, share, *_ in rows:
         wins[int(first)][int(second)] = float(share)
-    return wins, sum(float(row[3]) for row in rows) / len(rows)
+    return wins, [sum(float(row[column]) for row in rows) / len(rows) for column in range(3, 8)]
 
 
 def average_shares(wins):
@@ -67,7 +69,7 @@ def tune(pool, matches):
 def report(pool, matches):
     fighters = json.loads(DATA.read_text())
     build()
-    wins, rounds = play_pairs(pool, len(fighters), matches)
+    wins, (rounds, *kinds, cut_offs) = play_pairs(pool, len(fighters), matches)
     shares = average_shares(wins)
     failures = 0
     print(f"{'Fighter':18}{'Health':>7}{'Wins':>7}   worst and best opponent")
@@ -79,13 +81,18 @@ def report(pool, matches):
         failures += not is_fair
         names = f"{fighters[worst]['stageName']} {low:.0%}, {fighters[best]['stageName']} {high:.0%}"
         print(f"{fighter['stageName']:18}{fighter['hp']:7}{share:7.1%}   {names}{'' if is_fair else '   NOT FAIR'}")
-    print(f"\nAverage match: {rounds:.1f} rounds\n")
+    print(f"\nAverage match: {rounds:.1f} rounds. {cut_offs:.0%} of the prompts are cut off.")
+    for name, share in zip(("Prompt", "Guard", "Nothing"), kinds):
+        is_used = share >= LEAST_USED
+        failures += not is_used
+        print(f"{name:44}{share:6.1%}  {'ok' if is_used else 'FAILED'}")
+    print()
     results = pool.map(lambda name: run(name, matches)[0], QUESTIONS)
     for (label, low, high), row in zip(QUESTIONS.values(), results):
         share = float(row[1])
         is_right = low <= share <= high
         failures += not is_right
-        print(f"{label:42}{share:6.1%}  {'ok' if is_right else 'FAILED'}")
+        print(f"{label:44}{share:6.1%}  {'ok' if is_right else 'FAILED'}")
     return failures
 
 

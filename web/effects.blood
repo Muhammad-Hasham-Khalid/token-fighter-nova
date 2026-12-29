@@ -1,12 +1,10 @@
-/// Comic effects: words, stars, flying text, bubbles, shields and one duck.
+/// Comic effects: words, stars, bubbles and shields.
 namespace web
 
 pub const FIGHTER_X: [i64; 2] = [262, 698]
 const HIT_Y: i64 = 190
-const PIECE_COUNT: u64 = 22
-const PIECES: [[u8; 4]; 12] = [
-    b"the ", b"def ", b"{ } ", b"and ", b"0x1F", b"hmm ", b"so, ", b"wait", b"42. ", b"=>  ", b"but ", b"1/n ",
-]
+const EVENT_Y: i64 = 92
+const WORD_WIDTH: i64 = 330
 const BUBBLE_WIDTH: i64 = 300
 const SHAKE_SECONDS: f64 = 0.35
 
@@ -26,38 +24,6 @@ pub fn draw_bubble(mut c: Canvas, x: i64, bottom: i64, text: str) {
     for i in 0..lines.len() { c.text(.Body, left + 14, top + 4 + i.to_i64() * 23, lines[i], INK) }
 }
 
-/// Small pieces of text that fly from the attacker to the opponent.
-pub fn draw_pieces(mut c: Canvas, side: u64, strike: engine.Strike, since_start: f64) {
-    let from = FIGHTER_X[side].to_f64()
-    let to = FIGHTER_X[1 - side].to_f64()
-    let count = if strike.class == .Quick { PIECE_COUNT / 2 } else { PIECE_COUNT }
-    for i in 0..count {
-        let progress = (since_start - 0.15 - i.to_f64() * 0.03) / 0.42
-        if progress > 0.0 && progress < 1.0 {
-            let arc = std.f64.sin(progress * std.f64.PI) * (24.0 + (i % 4).to_f64() * 20.0)
-            let x = std.f64.lerp(from, to, progress).to_i64()
-            let y = (230.0 - arc).to_i64() + (i % 3).to_i64() * 18
-            let text = std.text.from_utf8_slice(PIECES[(i + strike.piece.template) % 12]) ?? "..."
-            let box = Region { x: x - 24, y: y - 2, width: 48, height: 24 }
-            c.panel(box, mix(class_color(strike.class), WHITE, 90), class_color(strike.class), INK)
-            c.text_center(.Small, x, y - 1, text.trim(), INK)
-        }
-    }
-}
-
-/// A wrong answer turns into a rubber duck.
-pub fn draw_duck(mut c: Canvas, x: i64, y: i64, facing: i64) {
-    c.ellipse(x, y, 30, 21, INK, FULL)
-    c.ellipse(x, y, 27, 18, QUICK, FULL)
-    c.ellipse(x - 6 * facing, y + 2, 14, 8, 0xe0a51f, FULL)
-    c.ellipse(x + 18 * facing, y - 24, 19, 18, INK, FULL)
-    c.ellipse(x + 18 * facing, y - 24, 16, 15, QUICK, FULL)
-    c.ellipse(x + 37 * facing, y - 21, 10, 6, INK, FULL)
-    c.ellipse(x + 37 * facing, y - 21, 8, 4, SUNSET, FULL)
-    c.ellipse(x + 23 * facing, y - 29, 4, 5, INK, FULL)
-    c.ellipse(x + 24 * facing, y - 31, 1, 2, WHITE, FULL)
-}
-
 /// The shield of a guard. `strength` goes from 0 to 1.
 pub fn draw_shield(mut c: Canvas, x: i64, facing: i64, strength: f64) {
     let center = x + 40 * facing
@@ -66,58 +32,46 @@ pub fn draw_shield(mut c: Canvas, x: i64, facing: i64, strength: f64) {
     c.ellipse(center, FLOOR_Y - 74, 30, 82, GUARD, opacity.to_u32())
 }
 
-/// Pieces of a broken shield that fall down.
-priv fn draw_shards(mut c: Canvas, x: i64, since_hit: f64) {
-    for i in 0u64..18 {
-        let angle = i.to_f64() * 2.4
-        let reach = since_hit * (120.0 + (i % 5).to_f64() * 50.0)
-        let drop = since_hit * since_hit * 420.0
-        let size = 6 + (i % 3).to_i64() * 4
-        let left = x + (std.f64.cos(angle) * reach).to_i64()
-        c.cell(left, FLOOR_Y - 80 + (std.f64.sin(angle) * reach * 0.6 + drop).to_i64(), size, GUARD)
+/// A fighter that does nothing dozes and gets its energy back.
+pub fn draw_rest(mut c: Canvas, x: i64, clock: f64) {
+    for i in 0u64..3 {
+        let phase = std.f64.fract(clock * 0.5 + i.to_f64() / 3.0)
+        let rise = (phase * 60.0).to_i64()
+        c.shout(if phase > 0.5 { .Title } else { .Label }, x + 40 + rise / 2, HIT_Y - 20 - rise, "z", GOLD)
     }
 }
 
-/// The special event of a strike, if it has one.
-priv fn event_word(mine: engine.Strike, theirs: engine.Strike) -> str {
-    if !mine.is_right { return "HALLUCINATION!" }
-    if mine.is_perfect_fit { return "PERFECT FIT!" }
-    match (mine.class, theirs.class) {
-        (.Quick, .Deep) => "INTERRUPTED!"
-        (.Deep, .Guard) => "GUARD CRASH!"
-        _ => ""
+/// Question marks around a fighter that makes something up.
+pub fn draw_doubt(mut c: Canvas, x: i64, clock: f64) {
+    for i in 0u64..3 {
+        let angle = clock * 4.0 + i.to_f64() * 2.09
+        let y = HIT_Y - 30 + (std.f64.sin(angle) * 14.0).to_i64()
+        c.shout(.Title, x + (std.f64.cos(angle) * 62.0).to_i64(), y, "?", DANGER)
     }
 }
 
-pub fn draw_hit(mut c: Canvas, report: engine.RoundReport, side: u64, since_hit: f64) {
-    let strike = report.strikes[side]
-    let theirs = report.strikes[1 - side]
+/// Two answers meet. The star has the color of the larger one.
+pub fn draw_clash(mut c: Canvas, x: i64, since: f64, color: u32) {
+    let radius = 60 + (since * 300.0).to_i64()
+    c.star(x, HAND_Y, radius + 8, 13.0, since * 2.0, INK)
+    c.star(x, HAND_Y, radius, 13.0, since * 2.0, color)
+    c.star(x, HAND_Y, radius * 2 / 3, 13.0, 0.5 - since * 2.0, WHITE)
+}
+
+pub fn draw_event(mut c: Canvas, side: u64, word: str) { c.shout(.Title, FIGHTER_X[side], EVENT_Y, word, GOLD) }
+
+/// The word, the star and the number of a hit on the other side.
+pub fn draw_hit(mut c: Canvas, side: u64, fighter: u64, strike: engine.Strike, since_hit: f64) {
     let x = FIGHTER_X[1 - side]
     let grow = std.f64.clamp(since_hit / 0.08, 0.3, 1.0)
-    if strike.class == .Deep && theirs.class == .Guard { draw_shards(mut c, x, since_hit) }
-    if strike.damage > 0.0 {
-        let sound = hit_sound(strike.damage)
-        let word = match sound {
-            .Kaboom => "KABOOM!"
-            .Bam => "BAM!"
-            _ => "POW!"
-        }
-        let font: Font = match sound {
-            .Kaboom => .Huge
-            .Bam => .Shout
-            _ => .Title
-        }
-        let radius = (font.height().to_f64() * 1.05 * grow).to_i64()
-        c.star(x, HIT_Y, radius + 7, 11.0, 0.2, INK)
-        c.star(x, HIT_Y, radius, 11.0, 0.2, if strike.is_right { DANGER } else { FADED })
-        c.star(x, HIT_Y, radius * 2 / 3, 11.0, 0.7, SUNSET)
-        c.shout(font, x, HIT_Y - font.height() / 2 - 4, word, WHITE)
-        c.shout(.Title, x, FLOOR_Y - 46, "-${std.f64.max(std.f64.round(strike.damage), 1.0).to_u64()}", QUICK)
-    } else {
-        c.shout(.Shout, x, HIT_Y - 40, "BLOCKED", GUARD)
-    }
-    let event = event_word(strike, theirs)
-    if !event.is_empty() { c.shout(.Title, FIGHTER_X[side], 92, event, QUICK) }
+    let word = hit_word(fighter, strike.tokens)
+    let font = fitting(word, WORD_WIDTH, if strike.damage >= BIG_HIT { .Huge } else { .Shout }, .Shout)
+    let radius = (font.height().to_f64() * 1.2 * grow).to_i64()
+    c.star(x, HIT_Y, radius + 7, 11.0, 0.2, INK)
+    c.star(x, HIT_Y, radius, 11.0, 0.2, if strike.is_right { signature_color(fighter) } else { FADED })
+    c.star(x, HIT_Y, radius * 2 / 3, 11.0, 0.7, DANGER)
+    c.shout(font, x, HIT_Y - font.height() / 2 - 4, word, WHITE)
+    c.shout(.Title, x, FLOOR_Y - 46, "-${std.f64.max(std.f64.round(strike.damage), 1.0).to_u64()}", GOLD)
 }
 
 /// The impact frame of a large hit: ink lines that point at the target.

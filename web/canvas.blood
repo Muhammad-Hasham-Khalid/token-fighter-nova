@@ -103,14 +103,14 @@ pub fn Canvas.panel(mut c: Canvas, box: Region, top: u32, bottom: u32, border: u
     c.shade(box.x + 3, box.y + 2, box.width - 6, 2, WHITE, 120)
 }
 
-/// One square of a prompt block or of the energy meter, with light and dark edges.
-pub fn Canvas.cell(mut c: Canvas, x: i64, y: i64, size: i64, color: u32) {
-    c.rect(x, y, size, size, INK)
-    c.rect(x + 1, y + 1, size - 2, size - 2, color)
-    c.shade(x + 1, y + 1, size - 2, 2, WHITE, 140)
-    c.shade(x + 1, y + 1, 2, size - 2, WHITE, 90)
-    c.shade(x + 1, y + size - 3, size - 2, 2, INK, 90)
-    c.shade(x + size - 3, y + 1, 2, size - 2, INK, 60)
+/// One part of the energy meter: a slanted bar with light and dark edges.
+pub fn Canvas.charge(mut c: Canvas, x: i64, y: i64, width: i64, height: i64, color: u32) {
+    for row in 0..height {
+        let left = x + (height - row) / 3
+        let is_edge = row == 0 || row == height - 1
+        c.rect(left, y + row, width, 1, INK)
+        if !is_edge { c.rect(left + 1, y + row, width - 2, 1, mix(mix(color, WHITE, 90), mix(color, INK, 60), (row * 256 / height).to_u32())) }
+    }
 }
 
 pub fn Canvas.ellipse(mut c: Canvas, x: i64, y: i64, radius_x: i64, radius_y: i64, color: u32, opacity: u32) {

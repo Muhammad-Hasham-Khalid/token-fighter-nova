@@ -1,4 +1,5 @@
-/// The computer opponent. It reads both hands, never the pick of the player.
+/// The computer opponent. It reads both hands, never the pick of the player. Like a player it has
+/// to guess how many tokens a prompt makes.
 namespace engine
 
 @derive(Copy, Eq, Show)
@@ -7,197 +8,188 @@ pub enum Level { Easy, Medium, Hard }
 /// How a computer player thinks. The levels are three of these, the balance test uses its own.
 @derive(Copy)
 pub struct Policy {
-    /// Rounds that it plans, from 1.
-    pub depth: u64
     /// Part of the picks that are random.
     pub random_share: f64
-    /// How often it finds the better prompt of a lane.
-    pub card_skill: f64
+    /// How wrong its guess of the tokens is. 0 is exact, 1 is often wrong by three times or more.
+    pub blur: f64
+    /// Uses what the player did before.
+    pub has_memory: bool
 }
 
-/// What the player did before: [could not pay for Deep, could pay][Quick, Deep, Guard].
+/// How often a player picked a prompt, Guard and Nothing.
 @derive(Copy)
-pub struct History { pub counts: [[f64; 3]; 2] }
+pub struct History { pub counts: [f64; 3] }
 
+/// The actions as the solver counts them: four prompts, then these two.
+const GUARD_ACTION: u64 = 4
+const REST_ACTION: u64 = 5
 const COMPUTER_STREAM: u64 = 3
-const HISTORY_HALF: f64 = 2.0
-const TEMPERATURE: f64 = 1.0
-/// The raw damage that one energy is worth when two prompts are compared.
-const DAMAGE_PER_ENERGY: f64 = 1.0
+const HISTORY_HALF: f64 = 4.0
+const TEMPERATURE: f64 = 0.7
+/// The health that one energy is worth when it is low, and how fast that falls.
+const ENERGY_VALUE: f64 = 2.6
+const ENERGY_FADE: f64 = 0.09
+const KNOCKOUT_VALUE: f64 = 60.0
 const NEVER: f64 = -1.0e9
 
 pub fn Level.policy(level: Level) -> Policy {
     match level {
-        .Easy => Policy { depth: 1, random_share: 1.0, card_skill: 0.3 }
-        .Medium => Policy { depth: 1, random_share: 0.25, card_skill: 0.6 }
-        .Hard => Policy { depth: 3, random_share: 0.0, card_skill: 0.9 }
+        .Easy => Policy { random_share: 0.75, blur: 1.5, has_memory: false }
+        .Medium => Policy { random_share: 0.15, blur: 0.9, has_memory: false }
+        .Hard => Policy { random_share: 0.0, blur: 0.25, has_memory: true }
     }
 }
 
-pub fn History.new() -> History { History { counts: [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]] } }
+pub fn History.new() -> History { History { counts: [0.0, 0.0, 0.0] } }
 
-/// The raw damage of the prompt in a slot, averaged over right and wrong answers.
-pub fn Side.expected_damage(s: Side, slot: u64) -> f64 {
-    let attack = s.average_attack(.Slot(slot))
-    attack.raw_damage() * attack.expected_accuracy()
-}
-
-/// The slot of a lane with the most damage for its energy, or nothing when both cost too much.
-pub fn Side.better_slot(s: Side, lane: u64) -> Option<u64> {
-    let best: Option<u64> = .None
-    let best_worth = 0.0
-    for slot in [lane, lane + LANE_COUNT] {
-        if s.can_pick(.Slot(slot)) {
-            let worth = s.expected_damage(slot) - DAMAGE_PER_ENERGY * s.cost_of(.Slot(slot)).to_f64()
-            if best.is_none() || worth > best_worth {
-                best = .Some(slot)
-                best_worth = worth
-            }
-        }
+priv fn kind_index(kind: Kind) -> u64 {
+    match kind {
+        .Prompt => 0
+        .Guard => 1
+        .Nothing => 2
     }
-    best
 }
 
-/// The best action of each class, and Guard for a class that costs too much.
-priv fn best_picks(s: Side) -> [Pick; 3] {
-    let picks: [Pick; 3] = [.Guard, .Guard, .Guard]
-    for lane in 0..LANE_COUNT {
-        if s.better_slot(lane) is .Some(slot) { picks[lane] = .Slot(slot) }
+pub fn History.record(mut h: History, kind: Kind) { h.counts[kind_index(kind)] += 1.0 }
+
+pub fn action_pick(action: u64) -> Pick {
+    match action {
+        GUARD_ACTION => .Guard
+        REST_ACTION => .Nothing
+        _ => .Slot(action)
     }
-    picks
 }
 
-priv fn allowed_classes(picks: [Pick; 3]) -> [bool; 3] { [picks[0] != .Guard, picks[1] != .Guard, true] }
+priv fn allowed_actions(s: Side) -> [bool; 6] {
+    let allowed: [bool; 6] = [false, false, false, false, true, true]
+    for action in 0..HAND_SIZE { allowed[action] = s.can_pick(.Slot(action)) }
+    allowed
+}
 
-priv fn Side.average_attack(s: Side, pick: Pick) -> Attack {
-    let me = fighter(s.fighter)
-    let is_overclocked = s.is_overclocked()
-    let tokens = match pick {
-        .Guard => 0.0
-        .Slot(slot) => me.tokens(s.hand[slot].card(), 1.0, is_overclocked)
+/// A side with what the computer believes about its prompts.
+@derive(Copy)
+struct View { side: Side, tokens: [f64; 4] }
+
+/// A number around 0, mostly between -1 and 1.
+priv fn wobble(mut rng: std.rand.Rng) -> f64 { unit(mut rng) + unit(mut rng) + unit(mut rng) + unit(mut rng) - 2.0 }
+
+priv fn View.new(side: Side, blur: f64, mut rng: std.rand.Rng) -> View {
+    let me = fighter(side.fighter)
+    let tokens: [f64; 4] = [0.0, 0.0, 0.0, 0.0]
+    for slot in 0..HAND_SIZE {
+        let exact = me.tokens(side.hand[slot].card(), 1.0, side.is_overclocked())
+        tokens[slot] = exact * std.f64.exp(2.0 * blur * wobble(mut rng))
     }
-    Attack { fighter: me, class: pick.class(), tokens, is_right: true, is_overclocked, is_perfect_fit: s.is_perfect_fit(pick) }
+    View { side, tokens }
 }
 
-/// Call it with the side as it was before the round.
-pub fn History.record(mut h: History, before: Side, class: Class) {
-    h.counts[deep_row(allowed_classes(best_picks(before)))][class_index(class)] += 1.0
+/// The attack that the computer expects from an action.
+priv fn View.attack(v: View, action: u64) -> Attack {
+    if action >= HAND_SIZE { return v.side.attack(action_pick(action).kind(), 0.0) }
+    v.side.attack(.Prompt, v.tokens[action])
 }
 
-priv fn deep_row(allowed: [bool; 3]) -> u64 { if allowed[1] { 1 } else { 0 } }
+/// The average share of the damage that is left after right and wrong answers.
+pub fn Side.expected_accuracy(s: Side, a: Attack, slot: u64) -> f64 {
+    if a.kind != .Prompt || a.uses(.Masterwork) { return 1.0 }
+    let chance = a.fighter.chance_right(s.hand[slot].card().is_hard)
+    chance + (1.0 - chance) * WRONG_SHARE
+}
+
+priv fn energy_worth(energy: u64) -> f64 {
+    ENERGY_VALUE * (1.0 - std.f64.exp(-ENERGY_FADE * energy.to_f64())) / ENERGY_FADE
+}
+
+/// What a side has after a round, in health.
+priv fn worth_after(v: View, a: Attack, taken: f64) -> f64 {
+    let hp = v.side.hp - taken
+    let energy = v.side.energy - v.side.cost_of(a) + energy_income(a.fighter.skill, a.kind, a.is_overclocked)
+    (if hp > 0.0 { hp } else { -KNOCKOUT_VALUE }) + energy_worth(std.num.min(energy, MAX_ENERGY))
+}
+
+priv fn outcome_worth(me: View, foe: View, mine: u64, theirs: u64) -> f64 {
+    let a = me.attack(mine)
+    let b = foe.attack(theirs)
+    let given = damage(a, b) * me.side.expected_accuracy(a, mine)
+    let taken = damage(b, a) * foe.side.expected_accuracy(b, theirs)
+    worth_after(me, a, taken) - worth_after(foe, b, given)
+}
 
 /// Blends the solved plan with what the player really did, more so with more picks seen.
-priv fn predict(planned: [f64; 3], seen: [f64; 3], allowed: [bool; 3]) -> [f64; 3] {
-    let total = 0.0
-    for i in 0..CLASS_COUNT { if allowed[i] { total += seen[i] } }
-    if total == 0.0 { return planned }
+priv fn predict(planned: [f64; 6], seen: [f64; 3]) -> [f64; 6] {
+    let total = seen[0] + seen[1] + seen[2]
     let trust = total / (total + HISTORY_HALF)
+    let prompts = planned[0] + planned[1] + planned[2] + planned[3]
     let mix = planned
-    for i in 0..CLASS_COUNT {
-        let habit = if allowed[i] { seen[i] / total } else { 0.0 }
-        mix[i] = (1.0 - trust) * planned[i] + trust * habit
+    for action in 0..ACTION_COUNT {
+        let kind = kind_index(action_pick(action).kind())
+        let share = if kind > 0 { 1.0 } else if prompts > 0.0 { planned[action] / prompts } else { 0.0 }
+        let habit = if total > 0.0 { seen[kind] / total * share } else { 0.0 }
+        mix[action] = (1.0 - trust) * planned[action] + trust * habit
     }
     mix
 }
 
-priv fn softmax_pick(values: [f64; 3], mut rng: std.rand.Rng) -> u64 {
-    let top = std.f64.max(values[0], std.f64.max(values[1], values[2]))
+/// Takes the best action most often, and a nearly equal one sometimes, so it stays hard to read.
+priv fn softmax_pick(values: [f64; 6], mut rng: std.rand.Rng) -> u64 {
+    let top = NEVER
+    for value in values { top = std.f64.max(top, value) }
     let weights = values
     let total = 0.0
-    for i in 0..CLASS_COUNT {
+    for i in 0..ACTION_COUNT {
         weights[i] = std.f64.exp((values[i] - top) / TEMPERATURE)
         total += weights[i]
     }
     let left = unit(mut rng) * total
-    for i in 0..2 {
+    for i in 0..ACTION_COUNT {
         if left < weights[i] { return i }
         left -= weights[i]
     }
-    2
+    REST_ACTION
 }
 
-priv fn random_class(allowed: [bool; 3], mut rng: std.rand.Rng) -> u64 {
-    let count: u64 = 0
-    for is_allowed in allowed { if is_allowed { count += 1 } }
-    let left = rng.below(count)
-    for i in 0..CLASS_COUNT {
+priv fn weighted_pick(shares: [f64; 6], mut rng: std.rand.Rng) -> u64 {
+    let left = unit(mut rng)
+    for i in 0..ACTION_COUNT {
+        if left < shares[i] { return i }
+        left -= shares[i]
+    }
+    REST_ACTION
+}
+
+priv fn planned_action(me: View, foe: View, seen: Option<History>, mut rng: std.rand.Rng) -> u64 {
+    let allowed = allowed_actions(me.side)
+    let row: [f64; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let table: [[f64; 6]; 6] = [row, row, row, row, row, row]
+    for i in 0..ACTION_COUNT { for j in 0..ACTION_COUNT { table[i][j] = outcome_worth(me, foe, i, j) } }
+    let plan = solve(table, allowed, allowed_actions(foe.side))
+    let .Some(history) = seen else { return weighted_pick(plan.rows, mut rng) }
+    if history.counts == [0.0, 0.0, 0.0] { return weighted_pick(plan.rows, mut rng) }
+    let mix = predict(plan.columns, history.counts)
+    let values: [f64; 6] = [NEVER, NEVER, NEVER, NEVER, NEVER, NEVER]
+    for i in 0..ACTION_COUNT {
         if allowed[i] {
-            if left == 0 { return i }
-            left -= 1
+            values[i] = 0.0
+            for j in 0..ACTION_COUNT { values[i] += table[i][j] * mix[j] }
         }
     }
-    2
-}
-
-/// Everything that the computer knows when it plans a round. Side 0 is the computer.
-struct Situation { me: Side, foe: Side, foe_picks: [Pick; 3], rounds_after: u64 }
-
-/// What `pick` is worth against each class that the opponent can choose.
-priv fn Situation.row(s: Situation, pick: Pick, forecast: Forecast) -> [f64; 3] {
-    let now = Outlook { hp: [s.me.hp, s.foe.hp], energy: [s.me.energy, s.foe.energy] }
-    let mine = s.me.average_attack(pick)
-    let foe_allowed = allowed_classes(s.foe_picks)
-    let row: [f64; 3] = [0.0, 0.0, 0.0]
-    for j in 0..CLASS_COUNT {
-        if foe_allowed[j] {
-            let theirs = s.foe.average_attack(s.foe_picks[j])
-            let costs: [u64; 2] = [s.me.cost_of(pick), s.foe.cost_of(s.foe_picks[j])]
-            let taken: [f64; 2] = [average_damage(theirs, mine), average_damage(mine, theirs)]
-            let classes: [u64; 2] = [class_index(pick.class()), j]
-            row[j] = forecast.value(forecast.after(now, classes, costs, taken), s.rounds_after)
-        }
-    }
-    row
-}
-
-priv fn weigh(row: [f64; 3], mix: [f64; 3]) -> f64 { row[0] * mix[0] + row[1] * mix[1] + row[2] * mix[2] }
-
-priv fn other_slot(slot: u64) -> u64 { (slot + LANE_COUNT) % HAND_SIZE }
-
-/// The best action from the plan, before the computer overlooks a better prompt.
-priv fn planned_pick(s: Situation, history: History, forecast: Forecast, mut rng: std.rand.Rng) -> Pick {
-    let picks = best_picks(s.me)
-    let allowed = allowed_classes(picks)
-    let foe_allowed = allowed_classes(s.foe_picks)
-    let nothing: [f64; 3] = [0.0, 0.0, 0.0]
-    let table: [[f64; 3]; 3] = [nothing, nothing, nothing]
-    for i in 0..CLASS_COUNT { if allowed[i] { table[i] = s.row(picks[i], forecast) } }
-    let plan = solve(table, allowed, foe_allowed)
-    let mix = predict(plan.columns, history.counts[deep_row(foe_allowed)], foe_allowed)
-    let values: [f64; 3] = [NEVER, NEVER, NEVER]
-    for i in 0..CLASS_COUNT {
-        if allowed[i] { values[i] = weigh(table[i], mix) }
-        if picks[i] is .Slot(slot) {
-            let other: Pick = .Slot(other_slot(slot))
-            let worth = if s.me.can_pick(other) { weigh(s.row(other, forecast), mix) } else { NEVER }
-            if worth > values[i] {
-                values[i] = worth
-                picks[i] = other
-            }
-        }
-    }
-    picks[softmax_pick(values, mut rng)]
+    softmax_pick(values, mut rng)
 }
 
 /// The pick of a computer player for `side`. It depends only on the match, the history and the seed.
-/// `forecast` must be made for the fighter of `side` against the other one.
-pub fn policy_pick(m: Match, side: u64, policy: Policy, history: History, forecast: Forecast) -> Pick {
+/// `history` is what the other side did before.
+pub fn policy_pick(m: Match, side: u64, policy: Policy, history: History) -> Pick {
     let rng = round_rng(m.seed, m.round, COMPUTER_STREAM + side)
     let me = m.sides[side]
-    let foe = m.sides[1 - side]
-    let pick = if unit(mut rng) < policy.random_share {
-        let picks = best_picks(me)
-        picks[random_class(allowed_classes(picks), mut rng)]
-    } else {
-        let situation = Situation { me, foe, foe_picks: best_picks(foe), rounds_after: policy.depth - 1 }
-        planned_pick(situation, history, forecast, mut rng)
+    if unit(mut rng) < policy.random_share {
+        let pick = action_pick(rng.below(ACTION_COUNT))
+        return if me.can_pick(pick) { pick } else { .Nothing }
     }
-    let .Slot(better) = pick else { return .Guard }
-    let other: Pick = .Slot(other_slot(better))
-    if unit(mut rng) < policy.card_skill || !me.can_pick(other) { pick } else { other }
+    let mine = View.new(me, policy.blur, mut rng)
+    let theirs = View.new(m.sides[1 - side], policy.blur, mut rng)
+    action_pick(planned_action(mine, theirs, if policy.has_memory { .Some(history) } else { .None }, mut rng))
 }
 
 pub fn computer_pick(m: Match, side: u64, level: Level, history: History) -> Pick {
-    let forecast = Forecast.new(m.sides[side].fighter, m.sides[1 - side].fighter)
-    policy_pick(m, side, level.policy(), history, forecast)
+    policy_pick(m, side, level.policy(), history)
 }

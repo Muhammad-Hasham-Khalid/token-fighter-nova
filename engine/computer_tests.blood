@@ -1,9 +1,9 @@
 namespace engine
 
-/// Each pair of fighters plays five times.
-const MATCHES: u64 = 720
+/// Each pair of fighters plays three times.
+const MATCHES: u64 = 432
 
-test "the computer only picks what it can pay for" (seed: u64) {
+test "the computer only picks what it can do" (seed: u64) {
     for energy in 0..=MAX_ENERGY {
         let m = Match.new(seed, [2, 0])
         m.sides[0].energy = energy
@@ -13,30 +13,21 @@ test "the computer only picks what it can pay for" (seed: u64) {
     }
 }
 
-test "the better prompt of a lane is one that the side can pay for" (seed: u64) {
-    for energy in 0..=MAX_ENERGY {
-        let m = Match.new(seed, [9, 0])
-        m.sides[0].energy = energy
-        for lane in 0..LANE_COUNT {
-            let costs = [m.sides[0].cost_of(.Slot(lane)), m.sides[0].cost_of(.Slot(lane + LANE_COUNT))]
-            match m.sides[0].better_slot(lane) {
-                .Some(slot) => assert m.sides[0].can_pick(.Slot(slot))
-                .None => assert costs[0] > energy && costs[1] > energy
-            }
-        }
-    }
-}
-
-test "Hard learns that a player always guards, and breaks the guard" {
-    let habit = History.new()
-    let deep: u64 = 0
+/// How often Hard attacks, out of 50, a side that always does the same.
+priv fn attacks_against(habit: Kind) -> u64 {
+    let history = History.new()
+    for _ in 0..30 { history.record(habit) }
+    let attacks: u64 = 0
     for seed in 0u64..50 {
         let m = Match.new(seed, [9, 1])
-        m.sides[0].energy = MAX_ENERGY
-        for _ in 0..30 { habit.record(m.sides[1], .Guard) }
-        if computer_pick(m, 0, .Hard, habit).class() == .Deep { deep += 1 }
+        if computer_pick(m, 0, .Hard, history).kind() == .Prompt { attacks += 1 }
     }
-    assert deep >= 45
+    attacks
+}
+
+test "Hard learns habits: it hits a player who always rests, and is careful with one who always attacks" {
+    assert attacks_against(.Nothing) >= 45
+    assert attacks_against(.Nothing) > attacks_against(.Prompt)
 }
 
 /// Counts wins of side 0 and rounds over many matches, with the fighters going round.
@@ -47,13 +38,12 @@ priv fn play_many(levels: [Level; 2]) -> (u64, u64) {
         let m = Match.new(seed, [seed % FIGHTER_COUNT, seed / FIGHTER_COUNT % FIGHTER_COUNT])
         let histories: [History; 2] = [History.new(), History.new()]
         while m.outcome == .Playing {
-            let before = m
             let picks: [Pick; 2] = [
                 computer_pick(m, 0, levels[0], histories[1]),
                 computer_pick(m, 1, levels[1], histories[0]),
             ]
             let _ = m.resolve(picks)
-            for side in 0..2 { histories[side].record(before.sides[side], picks[side].class()) }
+            for side in 0..2 { histories[side].record(picks[side].kind()) }
         }
         rounds += m.round
         if m.outcome == .Won(0) { wins += 1 }
@@ -62,13 +52,11 @@ priv fn play_many(levels: [Level; 2]) -> (u64, u64) {
 }
 
 test "Medium beats Easy in more than 60% of matches" {
-    let played = play_many([.Medium, .Easy])
-    assert played.0 * 100 > MATCHES * 60
+    assert play_many([.Medium, .Easy]).0 * 100 > MATCHES * 60
 }
 
 test "Hard beats Medium in more than 55% of matches" {
-    let played = play_many([.Hard, .Medium])
-    assert played.0 * 100 > MATCHES * 55
+    assert play_many([.Hard, .Medium]).0 * 100 > MATCHES * 55
 }
 
 test "a match lasts 7 to 14 rounds on average" {

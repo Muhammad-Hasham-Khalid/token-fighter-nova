@@ -12,6 +12,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from draw_effects import EFFECT_FRAMES, effect_frames
+
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "art"
 ATLAS_WIDTH = 1024
@@ -35,7 +37,6 @@ FIGHTERS = [
 # The order of the Action enum in web/sprite.blood. The first file that exists is used.
 ACTIONS = [
     ["idle"],
-    ["run", "move"],
     ["attack1", "attack"],
     ["attack2", "attack1", "attack"],
     ["takehit", "gethit", "hit"],
@@ -49,6 +50,7 @@ FONTS = [
     ("Bangers-Regular.ttf", 44),
     ("Bangers-Regular.ttf", 72),
     ("Bangers-Regular.ttf", 112),
+    ("BarlowSemiCondensed-SemiBold.ttf", 13),
 ]
 FIRST_CHARACTER, LAST_CHARACTER = 32, 126
 STAGE_CROP = (96, 0, 576, 272)
@@ -157,6 +159,7 @@ def main():
     for folder, _, idle_count in FIGHTERS:
         bake_fighter(packer, folder, idle_count, frames, actions)
     heights = [bake_font(packer, name, size, glyphs) for name, size in FONTS]
+    effects = [packer.add(picture) for picture in effect_frames()]
     atlas, places = packer.pack()
 
     def region(index):
@@ -183,6 +186,10 @@ def main():
         + table("ACTIONS", "u64", actions)
         + "/// Atlas x, y, width, height, then the offset from the feet.\n"
         + table("FRAMES", "i64", frame_rows)
+        + "/// Frames of each effect picture. Shots come first, then motes, in the order of the fighters.\n"
+        + f"pub const EFFECT_FRAMES: u64 = {EFFECT_FRAMES}\n\n"
+        + "/// Atlas x, y, width, height. The last one is the energy sign.\n"
+        + table("EFFECTS", "i64", [region(picture) for picture in effects])
         + "/// Atlas x, y, width, height, then the offset from the pen and the advance.\n"
         + table("GLYPHS", "i64", glyph_rows).rstrip()
         + "\n"

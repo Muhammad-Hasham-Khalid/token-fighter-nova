@@ -1,28 +1,34 @@
 # Token Fighter Nova
 
-A browser fighting game where longer answers hit harder. It never calls an AI model.
-Phase 2 is built: 12 fighters with their own skills, falling prompt cards, the computer on
-Easy, Medium and Hard, two players on one keyboard, training, sound, XP and unlocks.
+A browser fighting game where more tokens win. It never calls an AI model.
+Phase 2 is built: 12 fighters with their own attacks, sounds and skills, random prompts, the
+computer on Easy, Medium and Hard, two players on one keyboard, AI vs AI, training, XP and unlocks.
 
 A fan-made parody. Not affiliated with, or approved by, any AI company.
 
 The rules, the computer opponent and all drawing are written in [Blood](https://blood-lang.org)
 and compiled to WebAssembly. `web/public/main.js` passes pixels, time, keys, taps and saved
-progress, and `web/public/sound.js` makes the sounds.
+progress, and `web/public/sound.js` plays the sounds.
 
 ## How to play
 
-Each round you pick a prompt or guard. Quick beats Deep, Deep beats Guard, Guard beats Quick.
-The size of the answer decides both the energy it costs and the damage it does. The bottom row
-is about to fall away, so it is your last chance at those prompts. A prompt that uses up your
-energy exactly is a Perfect Fit and hits 1.4 times as hard.
+Each round both sides get four random prompts. Pick one, or guard, or do nothing. The answer with
+more tokens wins the clash and hits. The other one does no damage. You are never told how many
+tokens a prompt makes, so read it and guess: a one-word question can take a lot of thinking.
 
-| | Fresh Quick | Fresh Deep | Last chance Quick | Last chance Deep | Guard |
-| --- | --- | --- | --- | --- | --- |
-| Player 1 | Q | W | A | S | D |
-| Player 2 | U | I | J | K | L |
+- Tokens burn energy. An answer that is too big for your energy is cut off and does half the damage.
+- A wrong answer (a hallucination) does 40% of the damage.
+- Guard costs nothing and halves the hit.
+- Nothing takes the full hit and gives 6 energy.
+- At 40 health or less a fighter overclocks, which switches on its own skill.
 
-M mutes, F turns shake and flash off, Esc goes back to the title. Taps and clicks work too.
+| | Prompts | Guard | Nothing |
+| --- | --- | --- | --- |
+| Player 1 | Q W A S | E | D |
+| Player 2 | U I J K | O | L |
+
+Training shows the likely tokens and energy of each prompt. M mutes, F turns shake and flash off,
+Z is full screen, Esc goes back to the title. Taps and clicks work too.
 
 ## Commands
 
@@ -33,6 +39,7 @@ M mutes, F turns shake and flash off, Esc goes back to the title. Taps and click
 | `python3 scripts/balance.py [matches]` | Plays every pair of fighters and reports win rates. `--tune` adjusts health. |
 | `scripts/build.sh` | Builds the site into `dist/` |
 | `uv run -q tools/bake_art.py` | Packs `art/` into `web/public/atlas.png`. Needed only when the art changes. |
+| `uv run -q tools/bake_sounds.py` | Packs `art/sounds/` into `web/public/sounds.mp3`. Needs `ffmpeg`, and only when the sounds change. |
 | `npx wrangler dev` | Serves `dist/` on this computer |
 | `npx wrangler deploy` | Puts `dist/` online. Build first. |
 
@@ -48,5 +55,6 @@ each `stageName` as a key and the real name as its value.
 - `engine/data/`: fighters and cards. The build turns them into Blood source in `engine/generated/`.
 - `balance/`: the match simulator behind `scripts/balance.py`.
 - `web/`: screens, input and drawing.
-- `art/`: source sprites and fonts. Authors and licences are in `art/CREDITS.md`.
-- `tools/`: the data generator and the art packer. They are outside the workspace, because the workspace needs their output.
+- `web/signature.blood` and `web/public/fighter-sounds.js`: the look and the sound of each fighter's attack.
+- `art/`: source sprites, sounds and fonts. Authors and licences are in `art/CREDITS.md`.
+- `tools/`: the data generator and the art and sound packers. They are outside the workspace, because the workspace needs their output.

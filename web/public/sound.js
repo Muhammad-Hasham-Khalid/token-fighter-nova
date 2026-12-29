@@ -1,4 +1,10 @@
-// Plays the numbered sounds of the game, made with WebAudio. The numbers are in web/sounds.blood.
+// Plays the numbered sounds of the game. The numbers are in web/sounds.blood.
+// Some sounds are made with WebAudio, the others are clips from sounds.mp3.
+import { FIGHTER_SOUNDS } from "./fighter-sounds.js";
+import { CLIPS } from "./sound-map.js";
+
+const FIGHTER_STEP = 32;
+const SEMITONE = 2 ** (1 / 12);
 const MASTER_LEVEL = 0.6;
 const MIN_GAIN = 0.0001;
 const NOISE_BUFFER_SECONDS = 1.5;
@@ -98,6 +104,47 @@ function playNoise(state, options) {
   source.stop(endTime + STOP_PADDING_SECONDS);
 }
 
+/** Without the clips, before they are loaded, the made sounds still play. */
+function playClip(state, options) {
+  if (!state.clips) return;
+  const [start, length] = CLIPS[options.clip];
+  const source = state.context.createBufferSource();
+  const gainNode = state.context.createGain();
+  source.buffer = state.clips;
+  source.playbackRate.value = options.rate ?? 1;
+  gainNode.gain.value = options.volume ?? 0.5;
+  source.connect(gainNode).connect(state.masterGain);
+  source.start(state.context.currentTime + (options.delay ?? 0), start, length);
+}
+
+function playLayers(state, layers) {
+  for (const layer of layers) {
+    if (layer.clip) playClip(state, layer);
+    else if (layer.isNoise) playNoise(state, layer);
+    else playTone(state, layer);
+  }
+}
+
+/** Made-up speech: one short note for each syllable. */
+function speak(state, voice, { drop = 0, volume = 0.3 } = {}) {
+  const radio = voice.radio ? { filterType: "bandpass", filterFrequency: 1400, filterQ: 3 } : { filterType: "lowpass", filterFrequency: 2200 };
+  voice.syllables.forEach((step, index) => {
+    const frequency = voice.pitch * SEMITONE ** (step - drop * index + Math.random() * 0.6);
+    const note = { waveform: voice.waveform, delay: index * voice.gap, frequency, endFrequency: frequency * (drop ? 0.8 : 0.94), duration: voice.length * 1.4, attack: 0.012, volume, ...radio };
+    playTone(state, note);
+    if (voice.echo) playTone(state, { ...note, frequency: frequency * voice.echo * 1.5, endFrequency: frequency * 1.45, delay: note.delay + 0.03, volume: volume * 0.6 });
+  });
+}
+
+function playMotif(state, fighter, step, volume) {
+  fighter.motif.forEach((semitones, index) => {
+    const isLast = index === fighter.motif.length - 1;
+    const frequency = 392 * SEMITONE ** semitones;
+    playTone(state, { waveform: fighter.voice.waveform, delay: index * step, frequency, duration: isLast ? 0.9 : step * 1.3, attack: 0.008, filterType: "lowpass", filterFrequency: 2600, volume });
+    playTone(state, { waveform: "triangle", delay: index * step, frequency: frequency / 2, duration: isLast ? 0.9 : step * 1.3, attack: 0.008, volume: volume * 0.8 });
+  });
+}
+
 function playCursor(state) {
   playTone(state, { waveform: "triangle", frequency: 920, endFrequency: 640, duration: 0.04, volume: 0.14, detuneCents: 18 });
 }
@@ -107,22 +154,9 @@ function playConfirm(state) {
   playTone(state, { waveform: "triangle", frequency: 784, endFrequency: 820, delay: 0.06, duration: 0.13, volume: 0.2 });
 }
 
-function playDrop(state) {
-  playNoise(state, { duration: 0.018, filterType: "bandpass", filterFrequency: 1800, filterQ: 2, volume: 0.14 });
-  playTone(state, { waveform: "sine", frequency: 210, endFrequency: 72, duration: 0.14, volume: 0.5, detuneCents: 15 });
-}
-
 function playLock(state) {
   playNoise(state, { duration: 0.025, filterType: "bandpass", filterFrequency: 2600, filterQ: 3, volume: 0.4 });
   playTone(state, { waveform: "triangle", frequency: 1180, endFrequency: 1160, delay: 0.015, duration: 0.09, volume: 0.28, detuneCents: 10 });
-}
-
-function playTick(state) {
-  playTone(state, { waveform: "sine", frequency: 1450, endFrequency: 1200, duration: 0.015, attack: 0.001, volume: 0.11, detuneCents: 120 });
-}
-
-function playWhoosh(state) {
-  playNoise(state, { duration: 0.25, attack: 0.03, filterType: "bandpass", filterFrequency: 340, endFilterFrequency: 2200, filterQ: 1.3, volume: 0.6 });
 }
 
 function playPow(state) {
@@ -148,41 +182,9 @@ function playBlock(state) {
   playTone(state, { waveform: "sine", frequency: 1490, endFrequency: 1410, duration: 0.26, volume: 0.28, detuneCents: 15 });
 }
 
-function playCrash(state) {
-  playNoise(state, { duration: 0.36, filterType: "highpass", filterFrequency: 2200, endFilterFrequency: 900, volume: 0.28 });
-  for (const [delay, frequency, endFrequency] of [[0, 2400, 1100], [0.04, 1950, 820], [0.09, 2750, 1300], [0.15, 1600, 640]]) {
-    playTone(state, { waveform: "triangle", delay, frequency, endFrequency, duration: 0.16, volume: 0.13, detuneCents: 30 });
-  }
-}
-
-function playInterrupted(state) {
+function playCutOff(state) {
   playTone(state, { waveform: "sawtooth", frequency: 620, endFrequency: 95, duration: 0.3, filterType: "bandpass", filterFrequency: 1100, filterQ: 2.2, volume: 0.6 });
   playNoise(state, { duration: 0.22, filterType: "bandpass", filterFrequency: 2200, endFilterFrequency: 300, filterQ: 3.5, volume: 0.5 });
-}
-
-function playQuack(state) {
-  for (const [delay, frequency, endFrequency, duration] of [[0, 340, 260, 0.1], [0.12, 375, 225, 0.14]]) {
-    playTone(state, { waveform: "sawtooth", delay, frequency, endFrequency, duration, attack: 0.008, filterType: "bandpass", filterFrequency: 1150, endFilterFrequency: 900, filterQ: 4.5, volume: 0.75, detuneCents: 20 });
-  }
-}
-
-function playOverclock(state) {
-  playTone(state, { waveform: "sawtooth", frequency: 220, endFrequency: 1320, duration: 0.78, attack: 0.03, filterType: "lowpass", filterFrequency: 2600, volume: 0.2 });
-  playTone(state, { waveform: "triangle", frequency: 330, endFrequency: 1980, delay: 0.08, duration: 0.7, attack: 0.03, volume: 0.16 });
-  playNoise(state, { delay: 0.1, duration: 0.65, attack: 0.05, filterType: "bandpass", filterFrequency: 900, endFilterFrequency: 4200, filterQ: 2.5, volume: 0.16 });
-}
-
-function playKnockout(state) {
-  playNoise(state, { duration: 0.3, filterType: "lowpass", filterFrequency: 1600, endFilterFrequency: 180, volume: 0.32 });
-  playTone(state, { waveform: "sawtooth", frequency: 680, endFrequency: 68, duration: 1.15, filterType: "lowpass", filterFrequency: 1500, volume: 0.26 });
-  playTone(state, { waveform: "sine", frequency: 140, endFrequency: 40, duration: 0.6, volume: 0.32 });
-}
-
-function playWin(state) {
-  for (const [delay, frequency, duration] of [[0, 523, 0.12], [0.12, 659, 0.12], [0.24, 784, 0.14], [0.4, 1047, 1.05]]) {
-    playTone(state, { waveform: "square", delay, frequency, duration, filterType: "lowpass", filterFrequency: 2400, volume: 0.14 });
-  }
-  playTone(state, { waveform: "triangle", delay: 0.4, frequency: 784, duration: 1.05, volume: 0.12 });
 }
 
 function playLose(state) {
@@ -209,19 +211,57 @@ function playClock(state) {
   playTone(state, { waveform: "sine", frequency: 1760, duration: 0.06, volume: 0.1 });
 }
 
-function playTalk(state) {
-  const count = 3 + Math.floor(Math.random() * 3);
-  for (let index = 0; index < count; index += 1) {
-    const frequency = 360 + Math.random() * 320;
-    playTone(state, { waveform: "triangle", delay: index * 0.045, frequency, endFrequency: frequency * (0.85 + Math.random() * 0.35), duration: 0.038, volume: 0.15 });
+function playDeal(state) {
+  playLayers(state, [0, 0.08, 0.16, 0.24].map((delay, index) => ({ clip: "paper_02", rate: 2 + index * 0.15, volume: 0.22, delay })));
+}
+
+function playClash(state) {
+  playClip(state, { clip: "metal_slam_01", volume: 0.5, rate: 1.2 });
+  playClip(state, { clip: "bang_09", volume: 0.5, rate: 1.1 });
+}
+
+/** A wrong answer: a voice line that skips and falls apart. */
+function playGlitch(state) {
+  for (let index = 0; index < 7; index += 1) {
+    const frequency = 220 * SEMITONE ** Math.floor(Math.random() * 24);
+    playTone(state, { waveform: "square", delay: index * 0.055, frequency, duration: 0.05, filterType: "bandpass", filterFrequency: 1500, volume: 0.3 });
   }
 }
 
+function playRest(state) {
+  playNoise(state, { duration: 0.7, attack: 0.3, filterType: "lowpass", filterFrequency: 500, endFilterFrequency: 200, volume: 0.35 });
+  playTone(state, { waveform: "sine", delay: 0.6, frequency: 330, endFrequency: 660, duration: 0.35, attack: 0.05, volume: 0.2 });
+}
+
+function playOverclock(state, fighter) {
+  playTone(state, { waveform: "sawtooth", frequency: 110, endFrequency: 880, duration: 0.6, attack: 0.03, filterType: "lowpass", filterFrequency: 2200, volume: 0.18 });
+  playClip(state, { clip: "gong_02", volume: 0.35, rate: 0.8 });
+  playMotif(state, fighter, 0.1, 0.18);
+}
+
+function playKnockout(state, fighter) {
+  playClip(state, { clip: "slam_03", volume: 0.7, rate: 0.7, delay: 0.35 });
+  speak(state, fighter.voice, { drop: 3, volume: 0.4 });
+}
+
 const SOUNDS = Object.freeze([
-  playCursor, playConfirm, playDrop, playLock, playTick, playWhoosh, playPow,
-  playBam, playKaboom, playBlock, playCrash, playInterrupted, playQuack, playOverclock,
-  playKnockout, playWin, playLose, playLevelUp, playDenied, playClock, playTalk
+  playCursor, playConfirm, playDeal, playLock, playDenied, playClock, playPow, playBam, playKaboom,
+  playClash, playBlock, playGlitch, playCutOff, playLose, playLevelUp, playRest,
+  (state, fighter) => speak(state, fighter.voice),
+  (state, fighter) => playLayers(state, fighter.charge),
+  (state, fighter) => playLayers(state, fighter.throw),
+  (state, fighter) => playLayers(state, fighter.bigThrow),
+  (state, fighter) => playLayers(state, fighter.hit),
+  (state, fighter) => playLayers(state, fighter.bigHit),
+  playOverclock, playKnockout,
+  (state, fighter) => playMotif(state, fighter, 0.16, 0.2),
 ]);
+
+async function loadClips(state) {
+  const response = await fetch("sounds.mp3");
+  if (!response.ok) throw new Error(`sounds.mp3 gave status ${response.status}`);
+  state.clips = await state.context.decodeAudioData(await response.arrayBuffer());
+}
 
 /** `unlock` must run inside a key press or a tap, because browsers keep a page silent before that. */
 export function createSound() {
@@ -232,18 +272,17 @@ export function createSound() {
     if (!AudioContextClass) return;
     if (!state) {
       const context = new AudioContextClass();
-      state = { context, masterGain: createMasterChain(context), noiseBuffer: createNoiseBuffer(context) };
+      state = { context, masterGain: createMasterChain(context), noiseBuffer: createNoiseBuffer(context), clips: null };
+      loadClips(state).catch((error) => console.warn("The sound clips could not be loaded.", error));
     }
     // Without sound the game still works, so a refused start is not an error.
     if (state.context.state === "suspended") state.context.resume().catch(() => {});
   }
 
-  /** `events` has one bit for each sound. Sounds are dropped, not kept, while the page cannot play. */
-  function play(events) {
-    if (events === 0 || !state || state.context.state !== "running" || document.hidden) return;
-    SOUNDS.forEach((playSound, number) => {
-      if (events & (1 << number)) playSound(state);
-    });
+  /** `code` holds the sound and its fighter. Sounds are dropped, not kept, while the page cannot play. */
+  function play(code) {
+    if (!state || state.context.state !== "running" || document.hidden) return;
+    SOUNDS[code % FIGHTER_STEP](state, FIGHTER_SOUNDS[Math.floor(code / FIGHTER_STEP)]);
   }
 
   return { play, unlock };

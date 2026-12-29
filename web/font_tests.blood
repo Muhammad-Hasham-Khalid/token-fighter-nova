@@ -1,13 +1,16 @@
 namespace web
 
-test "every prompt fits on its piece in three lines" {
-    for id in 0..(engine.TEMPLATES_PER_CLASS * engine.LANE_COUNT) {
+test "every prompt fits on its card in three lines" {
+    for id in 0..engine.TEMPLATE_COUNT {
         let shape = engine.template(id)
         for variant in 0..shape.variant_count {
             for thing in 0..std.num.max(shape.thing_count, 1) {
-                let lines = Font.Small.wrap(engine.Piece { template: id, variant, thing }.prompt(), piece_text_width())
-                assert lines.len() <= 3
-                for line in lines { assert Font.Small.width(line) <= piece_text_width() }
+                let text = engine.Prompt { template: id, variant, thing }.text()
+                for font in [prompt_font(text), Font.Small] {
+                    let lines = font.wrap(text, prompt_text_width())
+                    assert lines.len() <= 3
+                    for line in lines { assert font.width(line) <= prompt_text_width() }
+                }
             }
         }
     }
@@ -16,7 +19,9 @@ test "every prompt fits on its piece in three lines" {
 test "the lines of every fighter fit on the screen" {
     for id in 0..engine.FIGHTER_COUNT {
         let voice = engine.persona(id)
-        for line in [voice.intro, voice.quick_line, voice.deep_line, voice.guard_line, voice.win_line, voice.lose_line] {
+        for line in [
+            voice.intro, voice.short_line, voice.long_line, voice.guard_line, voice.rest_line, voice.win_line, voice.lose_line,
+        ] {
             assert Font.Body.wrap(line, 300).len() <= 2
         }
         assert Font.Small.width(voice.skill_text) <= SKILL_TEXT_WIDTH

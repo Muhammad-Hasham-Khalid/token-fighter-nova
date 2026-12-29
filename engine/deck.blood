@@ -1,0 +1,46 @@
+/// The random prompts of each side. A side never sees a template again before it has seen all others.
+namespace engine
+
+const BAG_STREAM: u64 = 16
+const DETAIL_STREAM: u64 = 32
+
+/// Independent random numbers for each round and purpose, so one never shifts another.
+/// The seed is mixed first. Otherwise round 1 of one seed would repeat round 2 of another.
+pub fn round_rng(seed: u64, round: u64, stream: u64) -> std.rand.Rng {
+    std.rand.seeded(std.rand.splitmix_mix(std.rand.splitmix_mix(seed) ^ (round << 8 | stream)))
+}
+
+/// A number from 0 to 1, without 1.
+pub fn unit(mut rng: std.rand.Rng) -> f64 { (rng.next() >> 11).to_f64() / 9007199254740992.0 }
+
+/// All templates in random order.
+priv fn shuffled_bag(seed: u64, side: u64, bag: u64) -> Vec<u64> {
+    let order: Vec<u64> = [id for id in 0..TEMPLATE_COUNT]
+    let rng = round_rng(seed, bag, BAG_STREAM + side)
+    for i in 0..(TEMPLATE_COUNT - 1) {
+        let other = i + rng.below(TEMPLATE_COUNT - i)
+        let kept = order[i]
+        order[i] = order[other]
+        order[other] = kept
+    }
+    order
+}
+
+/// The hand of a side in a round. It depends only on the seed, so a server can check it.
+/// Every hand comes from one bag, so its prompts are all different.
+pub fn hand_at(seed: u64, side: u64, round: u64) -> [Prompt; 4] {
+    let hands_in_bag = TEMPLATE_COUNT / HAND_SIZE
+    let order = shuffled_bag(seed, side, (round - 1) / hands_in_bag)
+    let first = (round - 1) % hands_in_bag * HAND_SIZE
+    let rng = round_rng(seed, round, DETAIL_STREAM + side)
+    let blank = Prompt { template: 0, variant: 0, thing: 0 }
+    let hand = [blank, blank, blank, blank]
+    for slot in 0..HAND_SIZE {
+        let id = order[first + slot]
+        let shape = template(id)
+        let variant = rng.below(shape.variant_count)
+        let thing = if shape.thing_count == 0 { 0 } else { rng.below(shape.thing_count) }
+        hand[slot] = Prompt { template: id, variant, thing }
+    }
+    hand
+}

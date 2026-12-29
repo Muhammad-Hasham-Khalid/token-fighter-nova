@@ -34,13 +34,22 @@ pub fn nova_load_atlas(handle: u64, pixels: [u32]) -> bool {
     std.hot.try_box_put(handle, move game).is_none()
 }
 
-/// The sounds to start now, one bit each. Asking again gives only new ones.
-@export("nova_sounds")
-pub fn nova_sounds(handle: u64) -> u32 {
+/// The code of the next sound to start plus 1, or 0 when there is none. Call it until it gives 0.
+@export("nova_next_sound")
+pub fn nova_next_sound(handle: u64) -> u32 {
     let .Some(game) = std.hot.try_box_take<Game>(handle) else { return 0 }
-    let sounds = game.take_sounds()
+    let code = game.next_sound()
     let _ = std.hot.try_box_put(handle, move game)
-    sounds
+    if code is .Some(number) { number + 1 } else { 0 }
+}
+
+/// 1 once after the player asked for the full screen.
+@export("nova_wants_full_screen")
+pub fn nova_wants_full_screen(handle: u64) -> bool {
+    let .Some(game) = std.hot.try_box_take<Game>(handle) else { return false }
+    let is_wanted = game.take_full_screen_request()
+    let _ = std.hot.try_box_put(handle, move game)
+    is_wanted
 }
 
 /// What the browser should remember: XP and settings, for the next `nova_new`.

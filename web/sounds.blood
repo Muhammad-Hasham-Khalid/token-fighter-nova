@@ -1,36 +1,44 @@
 /// Names for the sounds. The number of each one is its place in web/public/sound.js.
 namespace web
 
+/// From Talk on, every fighter has its own version.
 @derive(Copy, Eq, Show)
 pub enum Sound {
-    Cursor, Confirm, Drop, Lock, Tick, Whoosh, Pow, Bam, Kaboom, Block, Crash
-    Interrupted, Quack, Overclock, Knockout, Win, Lose, LevelUp, Denied, Clock, Talk
+    Cursor, Confirm, Deal, Lock, Denied, Clock, Pow, Bam, Kaboom, Clash, Block, Glitch, CutOff, Lose, LevelUp, Rest
+    Talk, Charge, Throw, BigThrow, Hit, BigHit, Overclock, Knockout, Win
 }
 
-/// One bit for each sound, so a frame can start several at once.
-pub fn Sound.bit(s: Sound) -> u32 {
-    let number: u32 = match s {
+const FIGHTER_STEP: u32 = 32
+
+priv fn Sound.number(s: Sound) -> u32 {
+    match s {
         .Cursor => 0
         .Confirm => 1
-        .Drop => 2
+        .Deal => 2
         .Lock => 3
-        .Tick => 4
-        .Whoosh => 5
+        .Denied => 4
+        .Clock => 5
         .Pow => 6
         .Bam => 7
         .Kaboom => 8
-        .Block => 9
-        .Crash => 10
-        .Interrupted => 11
-        .Quack => 12
-        .Overclock => 13
-        .Knockout => 14
-        .Win => 15
-        .Lose => 16
-        .LevelUp => 17
-        .Denied => 18
-        .Clock => 19
-        .Talk => 20
+        .Clash => 9
+        .Block => 10
+        .Glitch => 11
+        .CutOff => 12
+        .Lose => 13
+        .LevelUp => 14
+        .Rest => 15
+        .Talk => 16
+        .Charge => 17
+        .Throw => 18
+        .BigThrow => 19
+        .Hit => 20
+        .BigHit => 21
+        .Overclock => 22
+        .Knockout => 23
+        .Win => 24
     }
-    1 << number
 }
+
+/// What the browser gets: the sound and the fighter who makes it.
+pub fn Sound.code(s: Sound, fighter: u64) -> u32 { s.number() + FIGHTER_STEP * fighter.to_u32() }
