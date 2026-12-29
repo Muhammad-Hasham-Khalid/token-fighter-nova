@@ -1,0 +1,78 @@
+/// Plays many matches between computer players and counts the results.
+namespace balance
+
+/// How one side of a simulated match plays.
+@derive(Copy)
+pub enum Player {
+    Planner { policy: engine.Policy, has_memory: bool }
+    AlwaysDeep, AlwaysQuick, AlwaysLargest
+}
+
+/// Both sides of the balance test: plans like Hard, and finds the better prompt 75% of the time.
+pub const TEST_DEPTH: u64 = 3
+const TEST_CARD_SKILL: f64 = 0.75
+
+@derive(Copy)
+pub struct Tally { pub wins: f64, pub matches: u64, pub rounds: u64 }
+
+pub fn Tally.share(t: Tally) -> f64 { t.wins / t.matches.to_f64() }
+
+pub fn Tally.add(mut t: Tally, other: Tally) {
+    t.wins += other.wins
+    t.matches += other.matches
+    t.rounds += other.rounds
+}
+
+pub fn test_player() -> Player {
+    .Planner { policy: engine.Policy { depth: TEST_DEPTH, random_share: 0.0, card_skill: TEST_CARD_SKILL }, has_memory: false }
+}
+
+pub fn level_player(level: engine.Level) -> Player { .Planner { policy: level.policy(), has_memory: true } }
+
+priv fn affordable_slot(s: engine.Side, lane: u64) -> engine.Pick {
+    if s.better_slot(lane) is .Some(slot) { .Slot(slot) } else { .Guard }
+}
+
+priv fn largest_pick(s: engine.Side) -> engine.Pick {
+    let best: engine.Pick = .Guard
+    for slot in 0..engine.HAND_SIZE {
+        if s.can_pick(.Slot(slot)) && s.cost_of(.Slot(slot)) > s.cost_of(best) { best = .Slot(slot) }
+    }
+    best
+}
+
+priv fn Player.pick(p: Player, m: engine.Match, side: u64, seen: engine.History, forecast: engine.Forecast) -> engine.Pick {
+    let me = m.sides[side]
+    match p {
+        .Planner { policy, has_memory } => {
+            engine.policy_pick(m, side, policy, if has_memory { seen } else { engine.History.new() }, forecast)
+        }
+        .AlwaysDeep => affordable_slot(me, 1)
+        .AlwaysQuick => affordable_slot(me, 0)
+        .AlwaysLargest => largest_pick(me)
+    }
+}
+
+/// Results of side 0 over `count` matches. A draw counts as half a win.
+pub fn play_many(players: [Player; 2], fighters: [u64; 2], first_seed: u64, count: u64) -> Tally {
+    let forecasts = (engine.Forecast.new(fighters[0], fighters[1]), engine.Forecast.new(fighters[1], fighters[0]))
+    let tally = Tally { wins: 0.0, matches: count, rounds: 0 }
+    for number in 0..count {
+        let m = engine.Match.new(first_seed + number, fighters)
+        let seen: [engine.History; 2] = [engine.History.new(), engine.History.new()]
+        while m.outcome == .Playing {
+            let picks: [engine.Pick; 2] = [
+                players[0].pick(m, 0, seen[1], forecasts.0),
+                players[1].pick(m, 1, seen[0], forecasts.1),
+            ]
+            for side in 0..2 { seen[side].record(m.sides[side], picks[side].class()) }
+            let _ = m.resolve(picks)
+        }
+        tally.rounds += m.round
+        tally.wins += match m.outcome {
+            .Won { side } => if side == 0 { 1.0 } else { 0.0 }
+            _ => 0.5
+        }
+    }
+    tally
+}

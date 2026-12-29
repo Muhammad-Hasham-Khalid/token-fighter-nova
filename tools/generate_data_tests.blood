@@ -1,0 +1,39 @@
+namespace tools.generate_data
+
+priv fn sample_fighter() -> FighterRow {
+    FighterRow {
+        stageName: "Stage 1", hp: 87.0, index: 26.0, speed: 227.0,
+        kiloTokens: 40.7, firstAnswer: 21.5, price: 0.5, unlock: 1, house: "", title: "", skill: "Volta",
+        skillName: "", skillText: "", intro: "", quickLine: "", deepLine: "", guardLine: "", winLine: "", loseLine: "",
+    }
+}
+
+test "the public build shows stage names" {
+    assert fighters_source([sample_fighter()]).contains("Stage 1")
+}
+
+test "the private build shows real names instead" {
+    let names: Map<str, str> = Map.new()
+    names.insert("Stage 1", "Brand 1")
+    let source = fighters_source(with_real_names([sample_fighter()], names)?)
+    assert source.contains("Brand 1") && !source.contains("Stage 1")
+}
+
+test "a fighter without a real name stops the private build" {
+    let names: Map<str, str> = Map.new()
+    assert (try with_real_names([sample_fighter()], names)).is_err()
+}
+
+test "text is escaped so a prompt cannot break the source" {
+    assert quoted("say \"hi\" for $$5") == "\"say \\\"hi\\\" for $$$$5\""
+}
+
+test "whole numbers keep a decimal point" {
+    assert decimal(87.0) == "87.0" && decimal(40.7) == "40.7"
+}
+
+test "an uneven card list is refused" {
+    let variants: Vec<VariantRow> = [VariantRow { count: "", answer: 1.0, thinking: 1.0 }]
+    let rows: Vec<TemplateRow> = [TemplateRow { id: "q01", prompt: "Hi", variants, things: [] }]
+    assert (try cards_source(rows)).is_err()
+}

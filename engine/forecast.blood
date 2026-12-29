@@ -1,0 +1,135 @@
+/// Looks some rounds ahead with average prompts, because later prompts are not known yet.
+namespace engine
+
+const ENERGY_VALUE: f64 = 0.8
+const KNOCKOUT_VALUE: f64 = 60.0
+pub const DAMAGE_POWER_INVERSE: f64 = 2.5
+pub const CLASS_COUNT: u64 = 3
+
+/// Averages for one pair of fighters. Index 0 is always the side that thinks, 1 its opponent.
+pub struct Forecast {
+    skills: [Skill; 2]
+    full_hp: [f64; 2]
+    /// Average cost, by side and class.
+    costs: [[u64; 3]; 2]
+    /// damage[side][side is overclocked][opponent is overclocked][class][class of the opponent]
+    damage: [[[[[f64; 3]; 3]; 2]; 2]; 2]
+}
+
+/// Health and energy of both sides.
+@derive(Copy)
+pub struct Outlook { pub hp: [f64; 2], pub energy: [u64; 2] }
+
+pub fn class_index(class: Class) -> u64 {
+    match class {
+        .Quick => 0
+        .Deep => 1
+        .Guard => 2
+    }
+}
+
+pub fn class_at(index: u64) -> Class {
+    match index {
+        0 => .Quick
+        1 => .Deep
+        _ => .Guard
+    }
+}
+
+priv fn flag(is_on: bool) -> u64 { if is_on { 1 } else { 0 } }
+
+/// Tokens that do the average damage of a class for this fighter.
+priv fn typical_tokens(f: Fighter, lane: u64, is_overclocked: bool) -> f64 {
+    let total = 0.0
+    for id in (lane * TEMPLATES_PER_CLASS)..((lane + 1) * TEMPLATES_PER_CLASS) {
+        let count = template(id).variant_count
+        for i in 0..count {
+            let card = Piece { template: id, variant: i, thing: 0 }.card()
+            total += std.f64.pow(f.tokens(card, 1.0, is_overclocked), 1.0 / DAMAGE_POWER_INVERSE) / count.to_f64()
+        }
+    }
+    std.f64.pow(total / TEMPLATES_PER_CLASS.to_f64(), DAMAGE_POWER_INVERSE)
+}
+
+priv fn typical_attack(f: Fighter, index: u64, is_overclocked: bool) -> Attack {
+    let tokens = if index < LANE_COUNT { typical_tokens(f, index, is_overclocked) } else { 0.0 }
+    Attack { fighter: f, class: class_at(index), tokens, is_right: true, is_overclocked, is_perfect_fit: false }
+}
+
+/// By overclock (off, on) and class.
+priv fn typical_attacks(f: Fighter) -> [[Attack; 3]; 2] {
+    [
+        [typical_attack(f, 0, false), typical_attack(f, 1, false), typical_attack(f, 2, false)],
+        [typical_attack(f, 0, true), typical_attack(f, 1, true), typical_attack(f, 2, true)],
+    ]
+}
+
+/// Damage of `me` to `foe`, averaged over right and wrong answers.
+pub fn average_damage(me: Attack, foe: Attack) -> f64 {
+    let source = if me.class == .Guard { foe } else { me }
+    damage(me, foe) * source.expected_accuracy()
+}
+
+pub fn Forecast.new(mine: u64, theirs: u64) -> Forecast {
+    let fighters = [fighter(mine), fighter(theirs)]
+    let row: [f64; 3] = [0.0, 0.0, 0.0]
+    let table: [[f64; 3]; 3] = [row, row, row]
+    let forecast = Forecast {
+        skills: [fighters[0].skill, fighters[1].skill], full_hp: [fighters[0].hp, fighters[1].hp],
+        costs: [[fighters[0].cost(.Quick), fighters[0].cost(.Deep), 0], [fighters[1].cost(.Quick), fighters[1].cost(.Deep), 0]],
+        damage: [[[table, table], [table, table]], [[table, table], [table, table]]],
+    }
+    let attacks = [typical_attacks(fighters[0]), typical_attacks(fighters[1])]
+    for side in 0..2 {
+        for mode in 0u64..4 {
+            for i in 0..CLASS_COUNT {
+                for j in 0..CLASS_COUNT {
+                    let me = attacks[side][mode / 2][i]
+                    let foe = attacks[1 - side][mode % 2][j]
+                    forecast.damage[side][mode / 2][mode % 2][i][j] = average_damage(me, foe)
+                }
+            }
+        }
+    }
+    forecast
+}
+
+/// How good a position is for side 0: health lead, energy lead and knockouts.
+priv fn score(o: Outlook) -> f64 {
+    let knockout = (if o.hp[1] <= 0.0 { KNOCKOUT_VALUE } else { 0.0 }) - (if o.hp[0] <= 0.0 { KNOCKOUT_VALUE } else { 0.0 })
+    o.hp[0] - o.hp[1] + ENERGY_VALUE * (o.energy[0].to_f64() - o.energy[1].to_f64()) + knockout
+}
+
+/// The position after a round with known classes, costs and damage. `taken` is damage to each side.
+pub fn Forecast.after(f: Forecast, o: Outlook, classes: [u64; 2], costs: [u64; 2], taken: [f64; 2]) -> Outlook {
+    let next = o
+    for side in 0..2 {
+        let is_on = is_overclocked_at(o.hp[side])
+        let class = class_at(classes[side])
+        let hp = std.f64.max(0.0, o.hp[side] - taken[side])
+        next.hp[side] = if hp > 0.0 { std.f64.min(f.full_hp[side], hp + heal(f.skills[side], class, is_on)) } else { 0.0 }
+        let energy = o.energy[side] - costs[side] + energy_income(f.skills[side], class, is_on)
+        next.energy[side] = std.num.min(energy, MAX_ENERGY)
+    }
+    next
+}
+
+/// What a position is worth to side 0 when both sides plan `rounds` more rounds well.
+pub fn Forecast.value(f: Forecast, o: Outlook, rounds: u64) -> f64 {
+    if rounds == 0 || o.hp[0] <= 0.0 || o.hp[1] <= 0.0 { return score(o) }
+    let allowed: [[bool; 3]; 2] = [[true, true, true], [true, true, true]]
+    for side in 0..2 {
+        for i in 0..LANE_COUNT { allowed[side][i] = f.costs[side][i] <= o.energy[side] }
+    }
+    let on = [flag(is_overclocked_at(o.hp[0])), flag(is_overclocked_at(o.hp[1]))]
+    let table: [[f64; 3]; 3] = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+    for i in 0..CLASS_COUNT {
+        for j in 0..CLASS_COUNT {
+            if allowed[0][i] && allowed[1][j] {
+                let taken: [f64; 2] = [f.damage[1][on[1]][on[0]][j][i], f.damage[0][on[0]][on[1]][i][j]]
+                table[i][j] = f.value(f.after(o, [i, j], [f.costs[0][i], f.costs[1][j]], taken), rounds - 1)
+            }
+        }
+    }
+    solve(table, allowed[0], allowed[1]).value
+}

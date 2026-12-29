@@ -1,0 +1,71 @@
+/// Where things are on the screen. Drawing and touch input share these boxes.
+namespace web
+
+@derive(Copy)
+pub struct Region { pub x: i64, pub y: i64, pub width: i64, pub height: i64 }
+
+pub fn Region.contains(r: Region, x: i64, y: i64) -> bool {
+    x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
+}
+
+pub fn Region.center(r: Region) -> i64 { r.x + r.width / 2 }
+
+pub fn Region.moved(r: Region, x: i64, y: i64) -> Region { Region { x: r.x + x, y: r.y + y, ..r } }
+
+/// Where fighters stand in a match, and the top of the prompt area.
+pub const FLOOR_Y: i64 = 304
+pub const TRAY_Y: i64 = 318
+const TRAY_WIDTH: i64 = 476
+const LANE_WIDTH: i64 = 237
+const ROW_HEIGHT: i64 = 76
+
+/// The half of the lower screen that belongs to a side.
+pub fn tray_region(side: u64) -> Region {
+    Region { x: 2 + side.to_i64() * (TRAY_WIDTH + 4), y: TRAY_Y, width: TRAY_WIDTH, height: HEIGHT - TRAY_Y - 2 }
+}
+
+/// The strip above a lane that shows what falls next.
+pub fn next_region(side: u64, lane: u64) -> Region {
+    let tray = tray_region(side)
+    Region { x: tray.x + lane.to_i64() * (LANE_WIDTH + 2), y: tray.y, width: LANE_WIDTH, height: 26 }
+}
+
+pub fn piece_region(side: u64, slot: u64) -> Region {
+    let strip = next_region(side, slot % engine.LANE_COUNT)
+    let row = (slot / engine.LANE_COUNT).to_i64()
+    Region { y: strip.y + strip.height + 2 + row * ROW_HEIGHT, height: ROW_HEIGHT - 2, ..strip }
+}
+
+pub fn guard_region(side: u64) -> Region {
+    let tray = tray_region(side)
+    Region { x: tray.x, y: tray.y + 28 + 2 * ROW_HEIGHT, width: tray.width, height: 38 }
+}
+
+pub fn menu_region(index: u64) -> Region {
+    Region { x: 320, y: 218 + index.to_i64() * 45, width: 320, height: 38 }
+}
+
+/// The switches on the title: 0 is Sound, 1 is Effects.
+pub fn switch_region(index: u64) -> Region {
+    Region { x: 786, y: 12 + index.to_i64() * 38, width: 162, height: 30 }
+}
+
+pub const GRID_COLUMNS: u64 = 4
+
+pub fn fighter_region(index: u64) -> Region {
+    let column = (index % GRID_COLUMNS).to_i64()
+    let row = (index / GRID_COLUMNS).to_i64()
+    Region { x: 16 + column * 130, y: 70 + row * 156, width: 124, height: 150 }
+}
+
+/// The large description of the fighter under the cursor.
+pub fn detail_region() -> Region { Region { x: 546, y: 70, width: 398, height: 404 } }
+
+pub fn confirm_region() -> Region { Region { x: 676, y: 484, width: 268, height: 46 } }
+
+pub fn back_region() -> Region { Region { x: 546, y: 484, width: 120, height: 46 } }
+
+/// The two buttons after a match: 0 is Rematch, 1 is Menu.
+pub fn ending_region(index: u64) -> Region {
+    Region { x: 268 + index.to_i64() * 220, y: 486, width: 204, height: 42 }
+}

@@ -1,0 +1,122 @@
+/// Solves a 3 x 3 zero-sum game exactly, by trying each set of actions that could be mixed.
+namespace engine
+
+/// A mixed plan for both sides, and what the row side gets on average.
+@derive(Copy)
+pub struct Plan { pub rows: [f64; 3], pub columns: [f64; 3], pub value: f64 }
+
+const TOLERANCE: f64 = 1.0e-7
+const PAIRS: [[u64; 2]; 3] = [[0, 1], [0, 2], [1, 2]]
+
+/// True when no single action of either side beats the plan.
+priv fn is_solution(table: [[f64; 3]; 3], rows: [bool; 3], columns: [bool; 3], plan: Plan) -> bool {
+    for i in 0..3 {
+        if plan.rows[i] < -TOLERANCE || plan.columns[i] < -TOLERANCE { return false }
+        let row_gets = 0.0
+        let column_gives = 0.0
+        for j in 0..3 {
+            if columns[j] { row_gets += table[i][j] * plan.columns[j] }
+            if rows[j] { column_gives += table[j][i] * plan.rows[j] }
+        }
+        if rows[i] && row_gets > plan.value + TOLERANCE { return false }
+        if columns[i] && column_gives < plan.value - TOLERANCE { return false }
+    }
+    true
+}
+
+priv fn pure_plan(table: [[f64; 3]; 3], row: u64, column: u64) -> Plan {
+    let plan = Plan { rows: [0.0, 0.0, 0.0], columns: [0.0, 0.0, 0.0], value: table[row][column] }
+    plan.rows[row] = 1.0
+    plan.columns[column] = 1.0
+    plan
+}
+
+priv fn pair_plan(table: [[f64; 3]; 3], r: [u64; 2], c: [u64; 2]) -> Option<Plan> {
+    let a = table[r[0]][c[0]]
+    let b = table[r[0]][c[1]]
+    let d = table[r[1]][c[0]]
+    let e = table[r[1]][c[1]]
+    let total = a + e - b - d
+    if std.f64.abs(total) < TOLERANCE { return .None }
+    let plan = Plan { rows: [0.0, 0.0, 0.0], columns: [0.0, 0.0, 0.0], value: (a * e - b * d) / total }
+    plan.rows[r[0]] = (e - d) / total
+    plan.rows[r[1]] = (a - b) / total
+    plan.columns[c[0]] = (e - b) / total
+    plan.columns[c[1]] = (a - d) / total
+    .Some(plan)
+}
+
+/// The cofactor of one cell.
+priv fn cofactor(t: [[f64; 3]; 3], row: u64, column: u64) -> f64 {
+    let r1 = (row + 1) % 3
+    let r2 = (row + 2) % 3
+    let c1 = (column + 1) % 3
+    let c2 = (column + 2) % 3
+    t[r1][c1] * t[r2][c2] - t[r1][c2] * t[r2][c1]
+}
+
+priv fn full_plan(table: [[f64; 3]; 3]) -> Option<Plan> {
+    let plan = Plan { rows: [0.0, 0.0, 0.0], columns: [0.0, 0.0, 0.0], value: 0.0 }
+    let total = 0.0
+    let determinant = 0.0
+    for i in 0..3 {
+        for j in 0..3 {
+            let part = cofactor(table, i, j)
+            plan.rows[i] += part
+            plan.columns[j] += part
+            total += part
+            if i == 0 { determinant += part * table[0][j] }
+        }
+    }
+    if std.f64.abs(total) < TOLERANCE { return .None }
+    for i in 0..3 {
+        plan.rows[i] /= total
+        plan.columns[i] /= total
+    }
+    plan.value = determinant / total
+    .Some(plan)
+}
+
+/// Rounding can leave no exact answer in rare cases. This is the best single action then.
+priv fn safest_plan(table: [[f64; 3]; 3], rows: [bool; 3], columns: [bool; 3]) -> Plan {
+    let best = pure_plan(table, 2, 2)
+    let best_floor = -std.f64.INFINITY
+    for i in 0..3 {
+        if rows[i] {
+            let worst: u64 = 2
+            for j in 0..2 { if columns[j] && table[i][j] < table[i][worst] { worst = j } }
+            if table[i][worst] > best_floor {
+                best_floor = table[i][worst]
+                best = pure_plan(table, i, worst)
+            }
+        }
+    }
+    best
+}
+
+/// `rows` and `columns` say which actions are allowed. Guard (index 2) must always be allowed.
+pub fn solve(table: [[f64; 3]; 3], rows: [bool; 3], columns: [bool; 3]) -> Plan {
+    for i in 0..3 {
+        for j in 0..3 {
+            if rows[i] && columns[j] {
+                let plan = pure_plan(table, i, j)
+                if is_solution(table, rows, columns, plan) { return plan }
+            }
+        }
+    }
+    for r in PAIRS {
+        for c in PAIRS {
+            if rows[r[0]] && rows[r[1]] && columns[c[0]] && columns[c[1]] {
+                if pair_plan(table, r, c) is .Some(plan) {
+                    if is_solution(table, rows, columns, plan) { return plan }
+                }
+            }
+        }
+    }
+    if rows[0] && rows[1] && columns[0] && columns[1] {
+        if full_plan(table) is .Some(plan) {
+            if is_solution(table, rows, columns, plan) { return plan }
+        }
+    }
+    safest_plan(table, rows, columns)
+}

@@ -1,0 +1,31 @@
+namespace web
+
+test "every prompt fits on its piece in three lines" {
+    for id in 0..(engine.TEMPLATES_PER_CLASS * engine.LANE_COUNT) {
+        let shape = engine.template(id)
+        for variant in 0..shape.variant_count {
+            for thing in 0..std.num.max(shape.thing_count, 1) {
+                let lines = Font.Small.wrap(engine.Piece { template: id, variant, thing }.prompt(), piece_text_width())
+                assert lines.len() <= 3
+                for line in lines { assert Font.Small.width(line) <= piece_text_width() }
+            }
+        }
+    }
+}
+
+test "the lines of every fighter fit on the screen" {
+    for id in 0..engine.FIGHTER_COUNT {
+        let voice = engine.persona(id)
+        for line in [voice.intro, voice.quick_line, voice.deep_line, voice.guard_line, voice.win_line, voice.lose_line] {
+            assert Font.Body.wrap(line, 300).len() <= 2
+        }
+        assert Font.Small.width(voice.skill_text) <= SKILL_TEXT_WIDTH
+        assert Font.Small.wrap(voice.title, 196).len() <= 2
+        assert Font.Small.wrap(voice.intro, detail_region().width - 32).len() <= 2
+    }
+}
+
+test "numbers show a separator for thousands" {
+    assert grouped(0.0) == "0" && grouped(999.4) == "999"
+    assert grouped(1005.0) == "1,005" && grouped(14808.2) == "14,808"
+}

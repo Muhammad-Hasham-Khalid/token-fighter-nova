@@ -1,0 +1,102 @@
+/// The words of the game: fighters, prompt pieces and what a player can do in a round.
+namespace engine
+
+@derive(Copy, Eq, Show)
+pub enum Class { Quick, Deep, Guard }
+
+/// The Overclock skill of a fighter. The rules of each one are in rules.blood and match.blood.
+@derive(Copy, Eq, Show)
+pub enum Skill {
+    FiveSevenFive, Eclipse, OpenSource, SolidGround, SmallButMighty, SolarFlare
+    Volta, LongDecode, LongHaul, Masterwork, PersistentMode, EpicSaga
+}
+
+@derive(Copy)
+pub struct Fighter {
+    pub name: view str
+    pub hp: f64
+    pub index: f64
+    pub speed: f64
+    pub kilo_tokens: f64
+    pub first_answer: f64
+    pub price: f64
+    /// The player level that unlocks this fighter.
+    pub unlock: u64
+    pub skill: Skill
+}
+
+/// How a fighter talks. It has no effect on the rules.
+@derive(Copy)
+pub struct Persona {
+    pub house: view str
+    pub title: view str
+    pub skill_name: view str
+    pub skill_text: view str
+    pub intro: view str
+    pub quick_line: view str
+    pub deep_line: view str
+    pub guard_line: view str
+    pub win_line: view str
+    pub lose_line: view str
+}
+
+/// A prompt with gaps, such as "Write a {count}-word story about {thing}."
+@derive(Copy)
+pub struct Template {
+    pub class: Class
+    pub prompt: view str
+    pub variant_count: u64
+    pub thing_count: u64
+}
+
+/// One size of a template, with its token numbers.
+@derive(Copy)
+pub struct Variant {
+    pub count: view str
+    pub answer: f64
+    pub thinking: f64
+}
+
+/// The token numbers of a prompt.
+@derive(Copy)
+pub struct Card {
+    pub class: Class
+    pub answer: f64
+    pub thinking: f64
+}
+
+/// One prompt that falls through a lane.
+@derive(Copy, Eq, Show)
+pub struct Piece {
+    pub template: u64
+    pub variant: u64
+    pub thing: u64
+}
+
+/// One action. A slot is a place in the lanes: 0 and 1 are the fresh row, 2 and 3 the last chance.
+/// The even slots are Quick and the odd slots are Deep.
+@derive(Copy, Eq, Show)
+pub enum Pick { Guard, Slot { slot: u64 } }
+
+pub const HAND_SIZE: u64 = 4
+pub const LANE_COUNT: u64 = 2
+
+pub fn slot_class(slot: u64) -> Class { if slot % LANE_COUNT == 0 { .Quick } else { .Deep } }
+
+pub fn Pick.class(pick: Pick) -> Class {
+    match pick {
+        .Guard => .Guard
+        .Slot(slot) => slot_class(slot)
+    }
+}
+
+pub fn Piece.card(p: Piece) -> Card {
+    let size = template_variant(p.template, p.variant)
+    Card { class: template(p.template).class, answer: size.answer, thinking: size.thinking }
+}
+
+/// The full text of a prompt, with its gaps filled.
+pub fn Piece.prompt(p: Piece) -> str {
+    let size = template_variant(p.template, p.variant)
+    template(p.template).prompt.replace("{count}", size.count).replace("{thing}", template_thing(p.template, p.thing))
+}

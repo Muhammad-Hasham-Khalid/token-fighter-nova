@@ -1,0 +1,73 @@
+/// The upper edge of a match: names, health, energy and the clock.
+namespace web
+
+const BAR_WIDTH: i64 = 392
+const BAR_HEIGHT: i64 = 22
+const ENERGY_STEP: i64 = 19
+const EDGE: i64 = 12
+
+/// Health above zero never shows as 0.
+pub fn hp_text(hp: f64) -> str { "${std.f64.ceil(hp).to_u64()}" }
+
+/// `hp` can be higher than in `state` while a hit is still on its way.
+pub fn draw_status(mut c: Canvas, side: u64, state: engine.Side, hp: f64) {
+    let who = engine.fighter(state.fighter)
+    let x = if side == 0 { EDGE } else { WIDTH - EDGE - BAR_WIDTH }
+    draw_name(mut c, side, x, state.fighter)
+    let box = Region { x: x - 2, y: 32, width: BAR_WIDTH + 4, height: BAR_HEIGHT + 4 }
+    c.panel(box, NIGHT, INK, INK)
+    let fill = std.f64.ceil(BAR_WIDTH.to_f64() * std.f64.clamp(hp / who.hp, 0.0, 1.0)).to_i64()
+    let left = if side == 0 { x } else { x + BAR_WIDTH - fill }
+    let is_low = hp <= engine.OVERCLOCK_HP
+    let color = if is_low { DANGER } else { GUARD }
+    c.gradient(left, 34, fill, BAR_HEIGHT, mix(color, WHITE, 90), mix(color, INK, 70))
+    let mark = (BAR_WIDTH.to_f64() * engine.OVERCLOCK_HP / who.hp).to_i64()
+    c.rect(if side == 0 { x + mark } else { x + BAR_WIDTH - mark }, 48, 2, 8, GLOW)
+    let label = "${hp_text(hp)} / ${hp_text(who.hp)}"
+    c.text_center(.Body, x + BAR_WIDTH / 2 + 1, 32, label, INK)
+    c.text_center(.Body, x + BAR_WIDTH / 2, 31, label, WHITE)
+    draw_energy(mut c, side, x, state.energy)
+    if is_low && hp > 0.0 { draw_skill(mut c, side, x, state.fighter) }
+}
+
+priv fn draw_name(mut c: Canvas, side: u64, x: i64, id: u64) {
+    let name = engine.fighter(id).name
+    let width = Font.Label.width(name)
+    let left = if side == 0 { x } else { x + BAR_WIDTH - width }
+    c.text(.Label, left + 2, 5, name, INK)
+    c.text(.Label, left, 3, name, WHITE)
+}
+
+/// The name of the active skill, on the inner side of the energy meter.
+priv fn draw_skill(mut c: Canvas, side: u64, x: i64, id: u64) {
+    let name = engine.persona(id).skill_name.to_owned()
+    let width = Font.Small.width(name) + 12
+    let left = if side == 0 { x + BAR_WIDTH - width } else { x }
+    c.rect(left, 61, width, 19, INK)
+    c.rect(left + 1, 62, width - 2, 17, GLOW)
+    c.text(.Small, left + 6, 59, name, INK)
+}
+
+priv fn draw_energy(mut c: Canvas, side: u64, x: i64, energy: u64) {
+    for i in 0..engine.MAX_ENERGY {
+        let step = i.to_i64() * ENERGY_STEP
+        let left = if side == 0 { x + step } else { x + BAR_WIDTH - ENERGY_STEP - step }
+        c.cell(left, 62, ENERGY_STEP - 1, if i < energy { QUICK } else { NIGHT })
+    }
+}
+
+pub fn Game.draw_clock(g: Game, mut c: Canvas) {
+    let box = Region { x: WIDTH / 2 - 56, y: 6, width: 112, height: 74 }
+    c.panel(box, PAPER, PAPER_SHADE, INK)
+    c.text_center(.Small, WIDTH / 2, 9, "ROUND ${g.before.round} / ${engine.LAST_ROUND}", INK)
+    if g.screen != .Pick || !g.has_time_limit() {
+        let word = match g.screen {
+            .Deal => "READ"
+            .Pick => "PICK"
+            _ => "FIGHT"
+        }
+        return c.text_center(.Label, WIDTH / 2, 38, word, INK)
+    }
+    let left = std.f64.max(std.f64.ceil(PICK_SECONDS - g.clock), 0.0)
+    c.text_center(.Title, WIDTH / 2, 27, "${left.to_u64()}", if left <= 3.0 { DANGER } else { INK })
+}

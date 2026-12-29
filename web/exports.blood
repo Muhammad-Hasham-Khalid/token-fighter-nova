@@ -1,0 +1,85 @@
+/// The functions that the browser calls. See web/public/main.js for the other side.
+namespace web
+
+const LARGEST_XP: u64 = 0xffff_ffff
+
+/// Makes a game and returns its handle, or 0 when there is no memory.
+/// `settings` and `xp` come from an earlier visit, or are 0.
+@export("nova_new")
+pub fn nova_new(seed_high: u32, seed_low: u32, settings: u32, xp: u32) -> u64 {
+    let seed = seed_high.to_u64() << 32 | seed_low.to_u64()
+    match std.hot.try_box_new(Game.new(seed, settings, xp.to_u64())) {
+        .Ok(handle) => handle
+        .Err(_) => 0
+    }
+}
+
+@export("nova_width")
+pub fn nova_width() -> u32 { WIDTH.to_u32() }
+
+@export("nova_height")
+pub fn nova_height() -> u32 { HEIGHT.to_u32() }
+
+@export("nova_atlas_width")
+pub fn nova_atlas_width() -> u32 { ATLAS_WIDTH.to_u32() }
+
+@export("nova_atlas_height")
+pub fn nova_atlas_height() -> u32 { ATLAS_HEIGHT.to_u32() }
+
+/// Gives the game its pictures: atlas.png as RGBA pixels.
+@export("nova_load_atlas")
+pub fn nova_load_atlas(handle: u64, pixels: [u32]) -> bool {
+    let .Some(game) = std.hot.try_box_take<Game>(handle) else { return false }
+    game.canvas.load_atlas(pixels)
+    std.hot.try_box_put(handle, move game).is_none()
+}
+
+/// The sounds to start now, one bit each. Asking again gives only new ones.
+@export("nova_sounds")
+pub fn nova_sounds(handle: u64) -> u32 {
+    let .Some(game) = std.hot.try_box_take<Game>(handle) else { return 0 }
+    let sounds = game.take_sounds()
+    let _ = std.hot.try_box_put(handle, move game)
+    sounds
+}
+
+/// What the browser should remember: XP and settings, for the next `nova_new`.
+@export("nova_xp")
+pub fn nova_xp(handle: u64) -> u32 {
+    let .Some(game) = std.hot.try_box_take<Game>(handle) else { return 0 }
+    let xp = std.num.min(game.xp, LARGEST_XP).to_u32()
+    let _ = std.hot.try_box_put(handle, move game)
+    xp
+}
+
+@export("nova_settings")
+pub fn nova_settings(handle: u64) -> u32 {
+    let .Some(game) = std.hot.try_box_take<Game>(handle) else { return 0 }
+    let settings = game.settings()
+    let _ = std.hot.try_box_put(handle, move game)
+    settings
+}
+
+/// Moves time forward and writes the picture as RGBA pixels.
+@export("nova_frame")
+pub fn nova_frame(handle: u64, seconds: f64, mut pixels: [u32]) -> bool {
+    let .Some(game) = std.hot.try_box_take<Game>(handle) else { return false }
+    game.advance(seconds)
+    game.draw()
+    game.canvas.present(mut pixels)
+    std.hot.try_box_put(handle, move game).is_none()
+}
+
+@export("nova_key")
+pub fn nova_key(handle: u64, key: u32) -> bool {
+    let .Some(game) = std.hot.try_box_take<Game>(handle) else { return false }
+    game.press(key)
+    std.hot.try_box_put(handle, move game).is_none()
+}
+
+@export("nova_tap")
+pub fn nova_tap(handle: u64, x: i32, y: i32) -> bool {
+    let .Some(game) = std.hot.try_box_take<Game>(handle) else { return false }
+    game.tap(x.to_i64(), y.to_i64())
+    std.hot.try_box_put(handle, move game).is_none()
+}

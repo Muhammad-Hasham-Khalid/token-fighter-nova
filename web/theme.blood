@@ -1,0 +1,46 @@
+/// Colors as 0xRRGGBB. Yellow is Quick, blue is Deep, green is Guard, everywhere.
+namespace web
+
+pub const INK: u32 = 0x1b1726
+pub const PAPER: u32 = 0xfbf1da
+pub const PAPER_SHADE: u32 = 0xd9c7a3
+pub const FADED: u32 = 0x8b7f8c
+pub const NIGHT: u32 = 0x2b2350
+pub const NIGHT_LIGHT: u32 = 0x453a75
+pub const DUSK: u32 = 0x6b3568
+pub const EMBER: u32 = 0xa8475f
+pub const SUNSET: u32 = 0xdd704f
+pub const SUN: u32 = 0xf7b45e
+pub const WHITE: u32 = 0xffffff
+pub const DANGER: u32 = 0xd8343c
+pub const QUICK: u32 = 0xf7c531
+pub const DEEP: u32 = 0x4f86e8
+pub const GUARD: u32 = 0x43b581
+
+pub const GLOW: u32 = 0xff8a3c
+pub const TWIN: u32 = 0x54d6ff
+
+pub fn class_color(class: engine.Class) -> u32 {
+    match class {
+        .Quick => QUICK
+        .Deep => DEEP
+        .Guard => GUARD
+    }
+}
+
+pub fn class_name(class: engine.Class) -> str {
+    match class {
+        .Quick => "QUICK"
+        .Deep => "DEEP"
+        .Guard => "GUARD"
+    }
+}
+
+/// The darker side of a class color, for the lower half of a block.
+pub fn class_shade(class: engine.Class) -> u32 {
+    match class {
+        .Quick => 0xcf8a1c
+        .Deep => 0x2c55ad
+        .Guard => 0x24805a
+    }
+}

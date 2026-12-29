@@ -1,0 +1,169 @@
+/// The worked examples of the build document. The roll is 1 and no skill is on.
+namespace engine
+
+priv fn rival(index: f64, speed: f64, kilo_tokens: f64, first_answer: f64, price: f64) -> Fighter {
+    Fighter { name: "rival", hp: 100.0, index, speed, kilo_tokens, first_answer, price, unlock: 1, skill: .Volta }
+}
+
+priv fn fast_poet() -> Fighter { rival(26.0, 227.0, 109.0, 21.5, 0.5) }
+priv fn storyteller() -> Fighter { rival(58.0, 108.0, 122.0, 32.69, 40.0) }
+priv fn master() -> Fighter { rival(61.0, 117.0, 44.8, 14.46, 20.0) }
+priv fn astronaut() -> Fighter { rival(58.0, 57.0, 17.1, 13.28, 40.0) }
+
+priv fn date_regex() -> Card { Card { class: .Quick, answer: 150.0, thinking: 700.0 } }
+priv fn chess_engine() -> Card { Card { class: .Deep, answer: 6000.0, thinking: 9000.0 } }
+priv fn sudoku() -> Card { Card { class: .Deep, answer: 200.0, thinking: 14000.0 } }
+priv fn japan_travel() -> Card { Card { class: .Deep, answer: 9000.0, thinking: 3000.0 } }
+
+priv fn plays(f: Fighter, card: Card, is_right: bool) -> Attack {
+    Attack { fighter: f, class: card.class, tokens: f.tokens(card, 1.0, false), is_right, is_overclocked: false, is_perfect_fit: false }
+}
+
+priv fn guards(f: Fighter) -> Attack {
+    Attack { fighter: f, class: .Guard, tokens: 0.0, is_right: true, is_overclocked: false, is_perfect_fit: false }
+}
+
+/// The same attack with the skill on.
+priv fn overclocked(a: Attack, skill: Skill) -> Attack {
+    Attack { fighter: Fighter { skill, ..a.fighter }, is_overclocked: true, ..a }
+}
+
+/// True when both sides do the expected damage, to one decimal place.
+priv fn trades(a: Attack, b: Attack, by_a: f64, by_b: f64) -> bool {
+    tenths(damage(a, b)) == tenths(by_a) && tenths(damage(b, a)) == tenths(by_b)
+}
+
+priv fn tenths(x: f64) -> i64 { std.f64.round(x * 10.0).to_i64() }
+
+test "a Quick card cuts 85% of a Deep answer" {
+    assert trades(plays(fast_poet(), date_regex(), true), plays(storyteller(), chess_engine(), true), 9.2, 5.2)
+}
+
+test "Deep breaks the guard" {
+    assert trades(plays(storyteller(), chess_engine(), true), guards(astronaut()), 49.0, 0.0)
+}
+
+test "Guard blocks Quick and returns damage" {
+    assert trades(plays(fast_poet(), date_regex(), true), guards(master()), 1.8, 3.7)
+}
+
+test "the first to finish gets the bonus" {
+    let a = plays(master(), chess_engine(), true)
+    let b = plays(storyteller(), chess_engine(), true)
+    assert trades(a, b, 36.4, 35.0)
+    assert std.f64.round(a.tokens) == 14808.0 && std.f64.round(b.tokens) == 19825.0
+    assert std.f64.round(a.fighter.finish_time(a.tokens)) == 141.0
+    assert std.f64.round(b.fighter.finish_time(b.tokens)) == 216.0
+}
+
+test "a wrong answer keeps 40% of its damage" {
+    assert trades(plays(storyteller(), chess_engine(), false), plays(astronaut(), chess_engine(), true), 16.1, 28.3)
+}
+
+test "the best card is not the same for each fighter" {
+    assert std.f64.round(storyteller().tokens(sudoku(), 1.0, false)) == 21705.0
+    assert std.f64.round(astronaut().tokens(sudoku(), 1.0, false)) == 9082.0
+    assert std.f64.round(storyteller().tokens(japan_travel(), 1.0, false)) == 13608.0
+    assert std.f64.round(astronaut().tokens(japan_travel(), 1.0, false)) == 10903.0
+}
+
+test "two guards do nothing" {
+    assert damage(guards(master()), guards(astronaut())) == 0.0
+}
+
+test "starter fighters cost what the fighter table says" {
+    assert fighter(0).cost(.Quick) == 2 && fighter(0).cost(.Deep) == 6
+    assert fighter(1).cost(.Quick) == 2 && fighter(1).cost(.Deep) == 6
+    assert fighter(2).cost(.Quick) == 3 && fighter(2).cost(.Deep) == 6
+    assert storyteller().cost(.Quick) == 3 && storyteller().cost(.Deep) == 8
+    assert fighter(0).cost(.Guard) == 0
+}
+
+priv fn percent(f: Fighter, class: Class) -> f64 { std.f64.round(f.chance_right(class) * 100.0) }
+
+test "starter fighters answer right as often as the fighter table says" {
+    assert percent(fighter(0), .Quick) == 88.0 && percent(fighter(0), .Deep) == 68.0
+    assert percent(fighter(1), .Quick) == 86.0 && percent(fighter(1), .Deep) == 63.0
+    assert percent(fighter(2), .Quick) == 91.0 && percent(fighter(2), .Deep) == 75.0
+}
+
+/// Damage of `me` with a skill, as a share of the damage without it.
+priv fn attack_gain(me: Attack, foe: Attack, skill: Skill) -> f64 {
+    std.f64.round(damage(overclocked(me, skill), foe) / damage(me, foe) * 1000.0) / 1000.0
+}
+
+test "5-7-5 and Volta make Quick 30% stronger and leave Deep alone" {
+    let quick = plays(fast_poet(), date_regex(), true)
+    let deep = plays(fast_poet(), chess_engine(), true)
+    for skill in [Skill.FiveSevenFive, Skill.Volta] {
+        assert attack_gain(quick, guards(master()), skill) == 1.3
+        assert attack_gain(deep, guards(master()), skill) == 1.0
+    }
+}
+
+test "Eclipse blocks all of a Quick answer but not a Deep one" {
+    let guard = overclocked(guards(master()), .Eclipse)
+    assert damage(plays(fast_poet(), date_regex(), true), guard) == 0.0
+    assert damage(plays(fast_poet(), chess_engine(), true), guard) > 0.0
+}
+
+test "Solid Ground takes 18% less damage" {
+    let attack = plays(master(), chess_engine(), true)
+    let guard = guards(astronaut())
+    let ratio = damage(attack, overclocked(guard, .SolidGround)) / damage(attack, guard)
+    assert std.f64.abs(ratio - 0.82) < 0.0001
+}
+
+test "Solar Flare finishes before a faster answer, with a larger bonus" {
+    let slow = plays(storyteller(), chess_engine(), true)
+    let fast = plays(master(), chess_engine(), true)
+    assert !slow.finishes_before(fast) && overclocked(slow, .SolarFlare).finishes_before(fast)
+    assert attack_gain(slow, fast, .SolarFlare) == 1.375
+}
+
+test "two Solar Flares compare their real finish time" {
+    let slow = overclocked(plays(storyteller(), chess_engine(), true), .SolarFlare)
+    let fast = overclocked(plays(master(), chess_engine(), true), .SolarFlare)
+    assert fast.finishes_before(slow) && !slow.finishes_before(fast)
+}
+
+test "Long Decode and Long Haul keep more of a Deep answer that Quick cuts" {
+    let quick = plays(fast_poet(), date_regex(), true)
+    let deep = plays(storyteller(), chess_engine(), true)
+    let raw = deep.raw_damage()
+    assert std.f64.abs(damage(overclocked(deep, .LongDecode), quick) / raw - (1.0 - 0.85 * 0.4)) < 0.0001
+    assert std.f64.abs(damage(overclocked(deep, .LongHaul), quick) / raw - 0.6) < 0.0001
+}
+
+test "Epic Saga adds 30% to the thinking, not to the answer" {
+    let f = Fighter { skill: .EpicSaga, ..storyteller() }
+    let extra = f.tokens(chess_engine(), 1.0, true) - f.tokens(chess_engine(), 1.0, false)
+    assert std.f64.abs(extra - 9000.0 * f.talk_factor() * 0.3) < 0.01
+}
+
+test "a skill does nothing before Overclock" {
+    let quick = plays(fast_poet(), date_regex(), true)
+    let calm = Attack { is_overclocked: false, ..overclocked(quick, .Volta) }
+    assert damage(calm, guards(master())) == damage(quick, guards(master()))
+}
+
+test "a longer prompt costs more energy" {
+    let f = master()
+    let short = Card { class: .Deep, answer: 2667.0, thinking: 900.0 }
+    assert f.piece_cost(short) < f.piece_cost(sudoku())
+}
+
+test "every prompt can be paid for with a full meter, and most Deep prompts cost more than Quick ones" {
+    let total: [u64; 2] = [0, 0]
+    for id in 0..(TEMPLATES_PER_CLASS * LANE_COUNT) {
+        for variant in 0..template(id).variant_count {
+            let card = Piece { template: id, variant, thing: 0 }.card()
+            for who in 0..FIGHTER_COUNT {
+                let cost = fighter(who).piece_cost(card)
+                assert cost >= 1 && cost <= MAX_ENERGY
+            }
+        }
+        total[id / TEMPLATES_PER_CLASS] += fighter(9).piece_cost(Piece { template: id, variant: 0, thing: 0 }.card())
+    }
+    assert total[1] > total[0] * 2
+}

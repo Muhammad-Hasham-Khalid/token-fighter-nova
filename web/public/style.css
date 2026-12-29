@@ -1,0 +1,28 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: #1b1726;
+  color: #f6ead0;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+body {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+canvas {
+  /* The text has smooth edges, so a scale such as 1.5 looks better smoothed than as squares. */
+  touch-action: manipulation;
+}
+
+#problem {
+  max-width: 32rem;
+  padding: 1rem;
+}
+
+canvas.is-whole-scale {
+  image-rendering: pixelated;
+}

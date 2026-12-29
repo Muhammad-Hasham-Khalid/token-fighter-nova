@@ -1,0 +1,10 @@
+.DS_Store
+.scratch/
+.toolchain/
+.wrangler/
+dist/
+engine/generated/
+graft/
+# Real model names are for private builds only. Do not publish them.
+engine/data/real-names.json
+Token Fighter Nova build document/

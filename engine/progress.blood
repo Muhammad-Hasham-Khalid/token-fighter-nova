@@ -1,0 +1,33 @@
+/// Experience, levels and unlocks. An unlock gives a new fighter, never a stronger one.
+namespace engine
+
+const WIN_XP: f64 = 100.0
+const DRAW_XP: f64 = 60.0
+const LOSS_XP: f64 = 40.0
+const LEVEL_STEP: u64 = 100
+
+/// XP that a player needs in total to reach `level`. Level n to n + 1 needs 100 x n.
+pub fn xp_for_level(level: u64) -> u64 { LEVEL_STEP * level * (level - 1) / 2 }
+
+pub fn level_at(xp: u64) -> u64 {
+    let level: u64 = 1
+    while xp_for_level(level + 1) <= xp { level += 1 }
+    level
+}
+
+/// XP for a finished match of side 0 against the computer.
+pub fn match_xp(outcome: Outcome, level: Level) -> u64 {
+    let base = match outcome {
+        .Playing => return 0
+        .Draw => DRAW_XP
+        .Won { side } => if side == 0 { WIN_XP } else { LOSS_XP }
+    }
+    let factor = match level {
+        .Easy => 0.5
+        .Medium => 1.0
+        .Hard => 1.5
+    }
+    (base * factor).to_u64()
+}
+
+pub fn is_unlocked(id: u64, xp: u64) -> bool { id < FIGHTER_COUNT && fighter(id).unlock <= level_at(xp) }

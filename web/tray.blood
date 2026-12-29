@@ -1,0 +1,141 @@
+/// The lower half of a match: the falling prompts of both sides.
+namespace web
+
+const BLOCK_SIZE: i64 = 12
+const BLOCK_COLUMN: i64 = 60
+const TEXT_LEFT: i64 = 64
+const LINE_HEIGHT: i64 = 19
+const ESTIMATE_HEIGHT: i64 = 19
+const FALL_HEIGHT: f64 = 78.0
+
+/// The width for the words on a piece.
+pub fn piece_text_width() -> i64 { piece_region(0, 0).width - TEXT_LEFT - 8 }
+
+/// The columns of a block with `cells` squares. Templates of the same size get different shapes.
+priv fn block_columns(cells: u64, template: u64) -> u64 {
+    if cells <= 3 { return if template % 2 == 0 { cells } else { 2 } }
+    if cells <= 6 { return if template % 2 == 0 { 3 } else { 2 } }
+    if template % 2 == 0 { 4 } else { 3 }
+}
+
+/// The energy cost as a falling block, one square for each energy, around the center `x`, `y`.
+priv fn draw_block(mut c: Canvas, x: i64, y: i64, cells: u64, piece: engine.Piece, color: u32) {
+    let columns = block_columns(cells, piece.template)
+    let rows = (cells + columns - 1) / columns
+    let left = x - columns.to_i64() * BLOCK_SIZE / 2
+    let top = y - rows.to_i64() * BLOCK_SIZE / 2
+    let gap = rows * columns - cells
+    for i in 0..cells {
+        // The first row is the short one, so the block looks as if squares were stacked.
+        let place = i + (if piece.template % 4 < 2 { gap } else if i >= columns - gap { gap } else { 0 })
+        let column = (place % columns).to_i64()
+        let row = (place / columns).to_i64()
+        c.cell(left + column * BLOCK_SIZE, top + row * BLOCK_SIZE, BLOCK_SIZE, color)
+    }
+}
+
+pub fn draw_key(mut c: Canvas, x: i64, y: i64, key: str) {
+    if key.is_empty() { return }
+    c.rect(x, y, 20, 20, INK)
+    c.rect(x + 1, y + 1, 18, 16, PAPER)
+    c.text_center(.Small, x + 10, y - 1, key, INK)
+}
+
+/// The computer has no keys to show.
+priv fn Game.key_label(g: Game, side: u64, index: u64) -> str {
+    if side == 1 && g.is_versus_computer() { return "" }
+    let label = ""
+    label.push_byte(SIDE_KEYS[side][index].to_u8() & 127)
+    label
+}
+
+/// How far the pieces still have to fall.
+priv fn Game.fall_offset(g: Game) -> i64 {
+    if g.screen != .Deal { return 0 }
+    let left = 1.0 - std.f64.clamp(g.clock / LAND_SECONDS, 0.0, 1.0)
+    -std.f64.round((1.0 - (1.0 - left) * (1.0 - left)) * FALL_HEIGHT).to_i64()
+}
+
+/// Only Training shows what a prompt does. In a match the player has to read it.
+priv fn draw_estimate(mut c: Canvas, box: Region, state: engine.Side, slot: u64) {
+    let tokens = engine.fighter(state.fighter).tokens(state.hand[slot].card(), 1.0, state.is_overclocked())
+    let text = "~${grouped(tokens)} tokens, ${grouped(state.expected_damage(slot))} dmg"
+    c.shade(box.x + 2, box.y + box.height - ESTIMATE_HEIGHT, box.width - 4, ESTIMATE_HEIGHT - 2, INK, 235)
+    let is_fit = state.is_perfect_fit(.Slot(slot))
+    c.text(.Small, box.x + 8, box.y + box.height - 22, if is_fit { "FIT" } else { "" }, GLOW)
+    c.text_right(.Small, box.x + box.width - 8, box.y + box.height - 22, text, QUICK)
+}
+
+priv fn Game.draw_piece(g: Game, mut c: Canvas, side: u64, slot: u64, box: Region) {
+    let state = g.before.sides[side]
+    let pick: engine.Pick = .Slot(slot)
+    let piece = state.hand[slot]
+    let class = engine.slot_class(slot)
+    let cost = state.cost_of(pick)
+    let is_payable = state.can_pick(pick)
+    let is_fit = state.is_perfect_fit(pick)
+    let paper = if is_payable { PAPER } else { FADED }
+    c.panel(box, paper, mix(paper, class_color(class), 50), if is_fit { GLOW } else { INK })
+    let back = if is_payable { class_shade(class) } else { NIGHT_LIGHT }
+    c.gradient(box.x + 2, box.y + 2, BLOCK_COLUMN - 4, box.height - 4, back, mix(back, INK, 120))
+    draw_block(mut c, box.x + BLOCK_COLUMN / 2, box.y + 46, cost, piece, if is_payable { class_color(class) } else { FADED })
+    draw_key(mut c, box.x + 5, box.y + 5, g.key_label(side, slot))
+    c.text_right(.Body, box.x + BLOCK_COLUMN - 6, box.y + 1, "$cost", WHITE)
+    let lines = Font.Small.wrap(piece.prompt(), piece_text_width())
+    let count = lines.len().to_i64()
+    let is_training = g.mode == .Training
+    let step = if is_training { LINE_HEIGHT - 2 } else { LINE_HEIGHT }
+    let room = if is_training { box.height - ESTIMATE_HEIGHT } else { box.height }
+    let top = box.y + (room - count * step) / 2 - 2
+    for i in 0..lines.len() { c.text(.Small, box.x + TEXT_LEFT, top + i.to_i64() * step, lines[i], INK) }
+    if is_training { draw_estimate(mut c, box, state, slot) }
+    if is_fit && !is_training { draw_fit_tag(mut c, box) }
+}
+
+/// This prompt would empty the energy meter exactly.
+priv fn draw_fit_tag(mut c: Canvas, box: Region) {
+    let width: i64 = 96
+    let left = box.x + box.width - width - 6
+    let top = box.y + box.height - 14
+    c.rect(left, top, width, 19, INK)
+    c.rect(left + 1, top + 1, width - 2, 17, GLOW)
+    c.text_center(.Small, left + width / 2, top - 2, "PERFECT FIT", INK)
+}
+
+priv fn Game.draw_next(g: Game, mut c: Canvas, side: u64, lane: u64) {
+    let box = next_region(side, lane)
+    let state = g.before.sides[side]
+    let class = engine.slot_class(lane)
+    let piece = state.next[lane]
+    c.rect(box.x, box.y, box.width, box.height, INK)
+    c.rect(box.x + 1, box.y + 1, box.width - 2, box.height - 2, mix(class_shade(class), INK, 90))
+    c.text(.Small, box.x + 8, box.y + 1, "${class_name(class)}  next:", WHITE)
+    let cost = engine.fighter(state.fighter).piece_cost(piece.card())
+    for i in 0..cost { c.cell(box.x + 112 + i.to_i64() * 11, box.y + 7, 12, class_color(class)) }
+}
+
+priv fn Game.draw_guard_button(g: Game, mut c: Canvas, side: u64) {
+    let box = guard_region(side)
+    c.panel(box, GUARD, class_shade(.Guard), INK)
+    draw_key(mut c, box.x + 8, box.y + 9, g.key_label(side, engine.HAND_SIZE))
+    c.text_center(.Body, box.center(), box.y + 5, "GUARD: free, +${engine.GUARD_ENERGY} energy", INK)
+}
+
+/// Both hands are public. What a player picked is not, so READY covers the hand the same way each time.
+pub fn Game.draw_tray(g: Game, mut c: Canvas, side: u64) {
+    let tray = tray_region(side)
+    c.shade(0, tray.y - 3, WIDTH, HEIGHT - tray.y + 3, INK, if side == 0 { 190 } else { 0 })
+    g.draw_guard_button(mut c, side)
+    let fall = g.fall_offset()
+    for slot in [2u64, 3u64, 0u64, 1u64] {
+        // A piece never falls from above its lane.
+        let box = piece_region(side, slot).moved(0, fall)
+        let top = next_region(side, 0).y
+        if box.y >= top { g.draw_piece(mut c, side, slot, box) }
+    }
+    for lane in 0..engine.LANE_COUNT { g.draw_next(mut c, side, lane) }
+    if g.picks[side].is_some() {
+        c.shade(tray.x, tray.y, tray.width, tray.height, INK, 170)
+        c.shout(.Shout, tray.center(), tray.y + 66, "READY", WHITE)
+    }
+}

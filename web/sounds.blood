@@ -1,0 +1,36 @@
+/// Names for the sounds. The number of each one is its place in web/public/sound.js.
+namespace web
+
+@derive(Copy, Eq, Show)
+pub enum Sound {
+    Cursor, Confirm, Drop, Lock, Tick, Whoosh, Pow, Bam, Kaboom, Block, Crash
+    Interrupted, Quack, Overclock, Knockout, Win, Lose, LevelUp, Denied, Clock, Talk
+}
+
+/// One bit for each sound, so a frame can start several at once.
+pub fn Sound.bit(s: Sound) -> u32 {
+    let number: u32 = match s {
+        .Cursor => 0
+        .Confirm => 1
+        .Drop => 2
+        .Lock => 3
+        .Tick => 4
+        .Whoosh => 5
+        .Pow => 6
+        .Bam => 7
+        .Kaboom => 8
+        .Block => 9
+        .Crash => 10
+        .Interrupted => 11
+        .Quack => 12
+        .Overclock => 13
+        .Knockout => 14
+        .Win => 15
+        .Lose => 16
+        .LevelUp => 17
+        .Denied => 18
+        .Clock => 19
+        .Talk => 20
+    }
+    1 << number
+}

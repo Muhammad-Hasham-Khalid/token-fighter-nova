@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Runs the balance test on all processor cores and prints the result. With --tune it also moves
+the health of each fighter in engine/data/fighters.json until the win rates are even."""
+import json, os, pathlib, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PROGRAM = ROOT / ".scratch/balance"
+DATA = ROOT / "engine/data/fighters.json"
+LOWEST, HIGHEST = 0.40, 0.60
+TUNE_STEPS = 12
+HEALTH_PER_WIN_SHARE = 45
+# Question, what the first player must win: at least, at most.
+QUESTIONS = {
+    "medium-easy": ("Medium against Easy", 0.60, 1),
+    "hard-medium": ("Hard against Medium", 0.55, 1),
+    "hard-easy": ("Hard against Easy", 0.60, 1),
+    "always-deep": ("Always Deep against Hard", 0, 0.40),
+    "always-quick": ("Always Quick against Hard", 0, 0.40),
+    "always-largest": ("Always the largest prompt against Hard", 0, 0.40),
+    "reader-guesser": ("Reads each prompt well against a guess", 0.55, 1),
+    "reader-misreader": ("Reads each prompt well against badly", 0.60, 1),
+}
+
+
+def build():
+    subprocess.run(["blood", "run", "tools/generate_data.blood", "--", "stage"], cwd=ROOT, check=True)
+    PROGRAM.parent.mkdir(exist_ok=True)
+    command = ["blood", "build", "balance", "--release", "-o", str(PROGRAM)]
+    subprocess.run(command, cwd=ROOT, check=True, capture_output=True)
+
+
+def run(name, matches):
+    output = subprocess.run([PROGRAM, str(name), str(matches)], check=True, capture_output=True, text=True).stdout
+    return [line.split() for line in output.splitlines()]
+
+
+def play_pairs(pool, count, matches):
+    """Win share of each row fighter against each column fighter, and the average rounds."""
+    rows = [row for part in pool.map(lambda fighter: run(fighter, matches), range(count)) for row in part]
+    wins = [[0.0] * count for _ in range(count)]
+    for first, second, share, _ in rows:
+        wins[int(first)][int(second)] = float(share)
+    return wins, sum(float(row[3]) for row in rows) / len(rows)
+
+
+def average_shares(wins):
+    """Average of both seats, without the match of a fighter against itself."""
+    count = len(wins)
+    return [
+        sum(wins[me][foe] + 1 - wins[foe][me] for foe in range(count) if foe != me) / (2 * (count - 1))
+        for me in range(count)
+    ]
+
+
+def tune(pool, matches):
+    for step in range(TUNE_STEPS):
+        fighters = json.loads(DATA.read_text())
+        build()
+        shares = average_shares(play_pairs(pool, len(fighters), matches)[0])
+        print(f"step {step + 1}: lowest {min(shares):.0%}, highest {max(shares):.0%}")
+        for fighter, share in zip(fighters, shares):
+            fighter["hp"] = round(fighter["hp"] + HEALTH_PER_WIN_SHARE * (0.5 - share))
+        DATA.write_text(json.dumps(fighters, indent=2, ensure_ascii=False) + "\n")
+
+
+def report(pool, matches):
+    fighters = json.loads(DATA.read_text())
+    build()
+    wins, rounds = play_pairs(pool, len(fighters), matches)
+    shares = average_shares(wins)
+    failures = 0
+    print(f"{'Fighter':18}{'Health':>7}{'Wins':>7}   worst and best opponent")
+    for index, (fighter, share) in enumerate(zip(fighters, shares)):
+        fair = [(wins[index][foe] + 1 - wins[foe][index]) / 2 for foe in range(len(fighters))]
+        others = [(value, foe) for foe, value in enumerate(fair) if foe != index]
+        (low, worst), (high, best) = min(others), max(others)
+        is_fair = LOWEST <= share <= HIGHEST
+        failures += not is_fair
+        names = f"{fighters[worst]['stageName']} {low:.0%}, {fighters[best]['stageName']} {high:.0%}"
+        print(f"{fighter['stageName']:18}{fighter['hp']:7}{share:7.1%}   {names}{'' if is_fair else '   NOT FAIR'}")
+    print(f"\nAverage match: {rounds:.1f} rounds\n")
+    results = pool.map(lambda name: run(name, matches)[0], QUESTIONS)
+    for (label, low, high), row in zip(QUESTIONS.values(), results):
+        share = float(row[1])
+        is_right = low <= share <= high
+        failures += not is_right
+        print(f"{label:42}{share:6.1%}  {'ok' if is_right else 'FAILED'}")
+    return failures
+
+
+def main():
+    os.environ["PATH"] = f"{ROOT}/.toolchain/blood/bin:{os.environ['PATH']}"
+    matches = int(next((value for value in sys.argv[1:] if value.isdigit()), 400))
+    with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) - 2)) as pool:
+        if "--tune" in sys.argv:
+            tune(pool, matches)
+        sys.exit(1 if report(pool, matches) else 0)
+
+
+if __name__ == "__main__":
+    main()

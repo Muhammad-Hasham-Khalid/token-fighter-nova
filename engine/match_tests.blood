@@ -1,0 +1,180 @@
+namespace engine
+
+priv fn scripted_pick(seed: u64, round: u64, side: u64) -> Pick {
+    let choice = std.rand.splitmix_mix(seed * 1000 + round * 10 + side) % 5
+    if choice == 4 { .Guard } else { .Slot(choice) }
+}
+
+/// Plays a whole match from a script and writes down everything that happened.
+priv fn transcript(seed: u64) -> str {
+    let m = Match.new(seed, [0, 2])
+    let log = ""
+    while m.outcome == .Playing {
+        let round = m.round
+        let report = m.resolve([scripted_pick(seed, round, 0), scripted_pick(seed, round, 1)])
+        for side in 0..2 {
+            let strike = report.strikes[side]
+            log.push("$round ${strike.piece} ${strike.tokens} ${strike.damage} ${m.sides[side].hp} ${m.sides[side].energy};")
+        }
+    }
+    log.push("${m.outcome}")
+    log
+}
+
+test "the same seed and the same picks give the same match" (seed: u64) {
+    assert transcript(seed) == transcript(seed)
+    assert transcript(seed) != transcript(seed + 100)
+}
+
+test "each lane shows prompts of its own class, and never the same template twice" (seed: u64) {
+    let m = Match.new(seed, [0, 1])
+    for _ in 0..12 {
+        for side in m.sides {
+            for slot in 0..HAND_SIZE { assert side.hand[slot].card().class == slot_class(slot) }
+            for lane in 0..LANE_COUNT {
+                assert side.hand[lane].template != side.hand[lane + LANE_COUNT].template
+                assert side.next[lane].template != side.hand[lane].template
+            }
+        }
+        if m.outcome == .Playing { let _ = m.resolve([.Guard, .Guard]) }
+    }
+}
+
+test "every template of a class comes once before any comes again" (seed: u64) {
+    let seen: [u64; 12] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    for number in 1..(TEMPLATES_PER_CLASS + 1) { seen[piece_at(seed, 0, 0, number + TEMPLATES_PER_CLASS - 1).template] += 1 }
+    for count in seen { assert count == 1 }
+}
+
+test "prompts fall one row each round, and the last chance drops out" {
+    let m = Match.new(1, [0, 1])
+    let before = m.sides[0]
+    let _ = m.resolve([.Guard, .Guard])
+    for lane in 0..LANE_COUNT {
+        assert m.sides[0].hand[lane + LANE_COUNT] == before.hand[lane]
+        assert m.sides[0].hand[lane] == before.next[lane]
+    }
+}
+
+test "after a fresh prompt is played the next one falls into the gap" {
+    let m = Match.new(1, [0, 1])
+    m.sides[0].energy = MAX_ENERGY
+    let before = m.sides[0]
+    let _ = m.resolve([.Slot(0), .Guard])
+    assert m.sides[0].hand[2] == before.next[0]
+    assert m.sides[0].hand[3] == before.hand[1]
+}
+
+test "no prompt text has a gap left in it" {
+    for id in 0..(TEMPLATES_PER_CLASS * LANE_COUNT) {
+        for variant in 0..template(id).variant_count {
+            let text = Piece { template: id, variant, thing: 0 }.prompt()
+            assert !text.contains("{") && !text.is_empty()
+        }
+    }
+}
+
+test "a prompt costs its own energy" {
+    let m = Match.new(1, [0, 1])
+    let cost = m.sides[0].cost_of(.Slot(0))
+    let _ = m.resolve([.Slot(0), .Guard])
+    assert m.sides[0].energy == START_ENERGY - cost + ROUND_ENERGY
+}
+
+test "Guard costs nothing and gives 3 energy on top of the 4 of the round" {
+    let m = Match.new(1, [0, 1])
+    m.sides[0].energy = 2
+    let _ = m.resolve([.Guard, .Guard])
+    assert m.sides[0].energy == 9 && m.sides[1].energy == MAX_ENERGY
+}
+
+test "a prompt that costs too much becomes Guard, and so does a slot that is not there" {
+    let m = Match.new(1, [0, 1])
+    m.sides[0].energy = 0
+    let report = m.resolve([.Slot(0), .Slot(9)])
+    assert report.strikes[0].class == .Guard && report.strikes[1].class == .Guard
+}
+
+test "a knockout ends the match" {
+    let m = Match.new(1, [0, 1])
+    m.sides[0].energy = MAX_ENERGY
+    m.sides[1].hp = 0.5
+    let _ = m.resolve([.Slot(1), .Guard])
+    assert m.outcome == .Won(0) && m.sides[1].hp == 0.0
+}
+
+test "two knockouts in one round make a draw" {
+    let m = Match.new(1, [0, 1])
+    m.sides[0].hp = 0.5
+    m.sides[1].hp = 0.5
+    m.sides[0].energy = MAX_ENERGY
+    m.sides[1].energy = MAX_ENERGY
+    let _ = m.resolve([.Slot(0), .Slot(0)])
+    assert m.outcome == .Draw
+}
+
+/// The match after one round in which `id` is at 30 health and guards or attacks.
+priv fn after_low_round(id: u64, pick: Pick) -> (Side, Side) {
+    let m = Match.new(1, [id, 1])
+    m.sides[0].hp = 30.0
+    m.sides[0].energy = 6
+    let before = m.sides[0]
+    let _ = m.resolve([pick, .Guard])
+    (before, m.sides[0])
+}
+
+test "a guard with Eclipse heals 5 health, but not after a knockout" {
+    let sides = after_low_round(1, .Guard)
+    assert sides.1.hp == sides.0.hp + 5.0
+    let m = Match.new(1, [1, 9])
+    m.sides[0].hp = 0.1
+    m.sides[1].energy = MAX_ENERGY
+    let _ = m.resolve([.Guard, .Slot(1)])
+    assert m.sides[0].hp == 0.0 && m.outcome == .Won(1)
+}
+
+test "Open Source, Small but Mighty and Persistent Mode give their energy" {
+    let open_source = after_low_round(2, .Slot(0))
+    let cost = open_source.0.cost_of(.Slot(0))
+    assert open_source.1.energy == 6 - cost + ROUND_ENERGY + 1
+    assert energy_income(.SmallButMighty, .Guard, true) == ROUND_ENERGY + GUARD_ENERGY + 2
+    assert energy_income(.SmallButMighty, .Quick, true) == ROUND_ENERGY
+    assert energy_income(.PersistentMode, .Quick, true) == ROUND_ENERGY + 3
+    assert energy_income(.PersistentMode, .Quick, false) == ROUND_ENERGY
+}
+
+test "Masterwork never gives a wrong answer" {
+    for seed in 0u64..60 {
+        let m = Match.new(seed, [9, 1])
+        m.sides[0].hp = 30.0
+        m.sides[0].energy = MAX_ENERGY
+        assert m.resolve([.Slot(1), .Guard]).strikes[0].is_right
+    }
+}
+
+test "after round 15 the higher share of health wins, not the higher number" {
+    let m = Match.new(1, [0, 1])
+    m.round = LAST_ROUND
+    m.sides[0].hp = 80.0
+    m.sides[1].hp = 90.0
+    let _ = m.resolve([.Guard, .Guard])
+    assert m.outcome == .Won(0)
+}
+
+test "after round 15 equal shares make a draw" {
+    let m = Match.new(1, [0, 1])
+    m.round = LAST_ROUND
+    let _ = m.resolve([.Guard, .Guard])
+    assert m.outcome == .Draw
+}
+
+test "different seeds never share random numbers between rounds" {
+    let first: Vec<u64> = []
+    for seed in 0u64..4 {
+        for round in 0u64..4 {
+            let rng = round_rng(seed * 256, round, 2)
+            first.push(rng.next())
+        }
+    }
+    for i in 0..first.len() { for j in 0..i { assert first[i] != first[j] } }
+}

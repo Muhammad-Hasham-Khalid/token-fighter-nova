@@ -1,0 +1,77 @@
+namespace engine
+
+/// Each pair of fighters plays five times.
+const MATCHES: u64 = 720
+
+test "the computer only picks what it can pay for" (seed: u64) {
+    for energy in 0..=MAX_ENERGY {
+        let m = Match.new(seed, [2, 0])
+        m.sides[0].energy = energy
+        for level in [Level.Easy, Level.Medium, Level.Hard] {
+            assert m.sides[0].can_pick(computer_pick(m, 0, level, History.new()))
+        }
+    }
+}
+
+test "the better prompt of a lane is one that the side can pay for" (seed: u64) {
+    for energy in 0..=MAX_ENERGY {
+        let m = Match.new(seed, [9, 0])
+        m.sides[0].energy = energy
+        for lane in 0..LANE_COUNT {
+            let costs = [m.sides[0].cost_of(.Slot(lane)), m.sides[0].cost_of(.Slot(lane + LANE_COUNT))]
+            match m.sides[0].better_slot(lane) {
+                .Some(slot) => assert m.sides[0].can_pick(.Slot(slot))
+                .None => assert costs[0] > energy && costs[1] > energy
+            }
+        }
+    }
+}
+
+test "Hard learns that a player always guards, and breaks the guard" {
+    let habit = History.new()
+    let deep: u64 = 0
+    for seed in 0u64..50 {
+        let m = Match.new(seed, [9, 1])
+        m.sides[0].energy = MAX_ENERGY
+        for _ in 0..30 { habit.record(m.sides[1], .Guard) }
+        if computer_pick(m, 0, .Hard, habit).class() == .Deep { deep += 1 }
+    }
+    assert deep >= 45
+}
+
+/// Counts wins of side 0 and rounds over many matches, with the fighters going round.
+priv fn play_many(levels: [Level; 2]) -> (u64, u64) {
+    let wins: u64 = 0
+    let rounds: u64 = 0
+    for seed in 0..MATCHES {
+        let m = Match.new(seed, [seed % FIGHTER_COUNT, seed / FIGHTER_COUNT % FIGHTER_COUNT])
+        let histories: [History; 2] = [History.new(), History.new()]
+        while m.outcome == .Playing {
+            let before = m
+            let picks: [Pick; 2] = [
+                computer_pick(m, 0, levels[0], histories[1]),
+                computer_pick(m, 1, levels[1], histories[0]),
+            ]
+            let _ = m.resolve(picks)
+            for side in 0..2 { histories[side].record(before.sides[side], picks[side].class()) }
+        }
+        rounds += m.round
+        if m.outcome == .Won(0) { wins += 1 }
+    }
+    (wins, rounds)
+}
+
+test "Medium beats Easy in more than 60% of matches" {
+    let played = play_many([.Medium, .Easy])
+    assert played.0 * 100 > MATCHES * 60
+}
+
+test "Hard beats Medium in more than 55% of matches" {
+    let played = play_many([.Hard, .Medium])
+    assert played.0 * 100 > MATCHES * 55
+}
+
+test "a match lasts 7 to 14 rounds on average" {
+    let average = play_many([.Medium, .Medium]).1 / MATCHES
+    assert average >= 7 && average <= 14
+}

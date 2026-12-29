@@ -1,0 +1,14 @@
+/// The background: a street at sunset.
+namespace web
+
+const STAGE_SCALE: i64 = 2
+/// In a match the prompts cover the lower half, so the street moves up.
+pub const MATCH_STAGE_Y: i64 = -122
+
+pub fn draw_stage(mut c: Canvas, y: i64) { c.picture(STAGE_REGION, 0, y, Look.plain(STAGE_SCALE)) }
+
+/// Edges that a shaking picture moves into view.
+pub fn draw_match_stage(mut c: Canvas) {
+    c.rect(-16, -16, WIDTH + 32, HEIGHT + 32, INK)
+    draw_stage(mut c, MATCH_STAGE_Y)
+}

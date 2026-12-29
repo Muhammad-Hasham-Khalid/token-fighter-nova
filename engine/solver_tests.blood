@@ -1,0 +1,43 @@
+namespace engine
+
+const ALL: [bool; 3] = [true, true, true]
+
+test "the solver finds the even plan for rock, paper, scissors" {
+    let plan = solve([[0.0, 1.0, -1.0], [-1.0, 0.0, 1.0], [1.0, -1.0, 0.0]], ALL, ALL)
+    for share in plan.rows { assert std.f64.abs(share - 1.0 / 3.0) < 0.0001 }
+    assert std.f64.abs(plan.value) < 0.0001
+}
+
+test "the solver never plans an action that is not allowed" {
+    let plan = solve([[9.0, 9.0, 9.0], [5.0, 5.0, 5.0], [0.0, 0.0, 0.0]], [false, true, true], ALL)
+    assert plan.rows[0] == 0.0 && plan.rows[1] == 1.0 && plan.value == 5.0
+}
+
+/// What the row side can be sure of, and what the column side can hold it to.
+priv fn guarantees(table: [[f64; 3]; 3], plan: Plan) -> (f64, f64) {
+    let floor = std.f64.INFINITY
+    let ceiling = -std.f64.INFINITY
+    for i in 0..3 {
+        let against_column = 0.0
+        let against_row = 0.0
+        for j in 0..3 {
+            against_column += plan.rows[j] * table[j][i]
+            against_row += plan.columns[j] * table[i][j]
+        }
+        floor = std.f64.min(floor, against_column)
+        ceiling = std.f64.max(ceiling, against_row)
+    }
+    (floor, ceiling)
+}
+
+test "neither side can do better than the plan, for any table" (seed: u64) {
+    let rng = std.rand.seeded(seed)
+    for _ in 0..200 {
+        let row: [f64; 3] = [0.0, 0.0, 0.0]
+        let table: [[f64; 3]; 3] = [row, row, row]
+        for i in 0..3 { for j in 0..3 { table[i][j] = unit(mut rng) * 80.0 - 40.0 } }
+        let plan = solve(table, ALL, ALL)
+        let sure = guarantees(table, plan)
+        assert std.f64.abs(sure.0 - plan.value) < 0.001 && std.f64.abs(sure.1 - plan.value) < 0.001
+    }
+}

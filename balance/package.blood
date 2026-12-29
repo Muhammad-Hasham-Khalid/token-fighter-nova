@@ -1,0 +1,6 @@
+Package {
+    name: "balance"
+    entry: "balance.main"
+    caps: [.Env, .Stdio]
+    deps: [Dep { name: "engine" }]
+}

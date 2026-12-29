@@ -1,0 +1,104 @@
+/// Text with the fonts from the atlas. All fonts have the printable ASCII characters.
+namespace web
+
+/// From small to large. The first two are for reading, the others for headings and comic words.
+@derive(Copy, Eq, Show)
+pub enum Font { Small, Body, Label, Title, Shout, Huge }
+
+const FIRST_GLYPH: u32 = 32
+const GLYPH_COUNT: u32 = 95
+const QUESTION_MARK: u32 = 63
+const STRAIGHT_QUOTE: u32 = 34
+const LEFT_QUOTE: u32 = 0x201c
+const RIGHT_QUOTE: u32 = 0x201d
+
+priv fn Font.index(f: Font) -> u64 {
+    match f {
+        .Small => 0
+        .Body => 1
+        .Label => 2
+        .Title => 3
+        .Shout => 4
+        .Huge => 5
+    }
+}
+
+pub fn Font.height(f: Font) -> i64 { FONT_HEIGHTS[f.index()] }
+
+/// Typographic quotes come from the prompts. Everything else that is not ASCII becomes a question mark.
+priv fn glyph_index(code: u32, font: Font) -> u64 {
+    let plain = match code {
+        LEFT_QUOTE => STRAIGHT_QUOTE
+        RIGHT_QUOTE => STRAIGHT_QUOTE
+        _ => code
+    }
+    let known = if plain >= FIRST_GLYPH && plain < FIRST_GLYPH + GLYPH_COUNT { plain } else { QUESTION_MARK }
+    font.index() * GLYPH_COUNT.to_u64() + (known - FIRST_GLYPH).to_u64()
+}
+
+pub fn Font.width(f: Font, text: str) -> i64 {
+    let total: i64 = 0
+    for code in text.chars() { total += GLYPHS[glyph_index(code, f)][6] }
+    total
+}
+
+pub fn Canvas.text(mut c: Canvas, font: Font, x: i64, y: i64, text: str, color: u32) {
+    let pen = x
+    let look = Look { tint: color, tint_amount: FULL, ..Look.plain(1) }
+    for code in text.chars() {
+        let glyph = GLYPHS[glyph_index(code, font)]
+        c.picture([glyph[0], glyph[1], glyph[2], glyph[3]], pen + glyph[4], y + glyph[5], look)
+        pen += glyph[6]
+    }
+}
+
+pub fn Canvas.text_center(mut c: Canvas, font: Font, center: i64, y: i64, text: str, color: u32) {
+    c.text(font, center - font.width(text) / 2, y, text, color)
+}
+
+pub fn Canvas.text_right(mut c: Canvas, font: Font, right: i64, y: i64, text: str, color: u32) {
+    c.text(font, right - font.width(text), y, text, color)
+}
+
+/// Centered text with a thick ink outline and a hard shadow, for comic words.
+pub fn Canvas.shout(mut c: Canvas, font: Font, center: i64, y: i64, text: str, color: u32) {
+    let reach = std.num.max(font.height() / 26, 2)
+    c.text_center(font, center + reach, y + reach * 3, text, INK)
+    for dy in -1i64..=1 {
+        for dx in -1i64..=1 {
+            if dx != 0 || dy != 0 { c.text_center(font, center + dx * reach, y + dy * reach, text, INK) }
+        }
+    }
+    c.text_center(font, center, y, text, color)
+}
+
+/// The largest of the two fonts that fits in `width`.
+pub fn fitting(text: str, width: i64, wanted: Font, smaller: Font) -> Font {
+    if wanted.width(text) <= width { wanted } else { smaller }
+}
+
+/// Splits text into lines no wider than `width`.
+pub fn Font.wrap(f: Font, text: str, width: i64) -> Vec<str> {
+    let lines: Vec<str> = []
+    let line = ""
+    for word in text.split(" ") {
+        let longer = if line.is_empty() { word.clone() } else { "$line $word" }
+        if f.width(longer) > width && !line.is_empty() {
+            lines.push(move line)
+            line = word.clone()
+        } else {
+            line = move longer
+        }
+    }
+    lines.push(move line)
+    lines
+}
+
+/// 14808.2 becomes "14,808".
+pub fn grouped(number: f64) -> str {
+    let whole = std.f64.round(number).to_u64()
+    if whole < 1000 { return "$whole" }
+    let rest = whole % 1000
+    let padding = if rest < 10 { "00" } else if rest < 100 { "0" } else { "" }
+    "${whole / 1000},$padding$rest"
+}

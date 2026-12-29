@@ -1,0 +1,64 @@
+/// The balance test. Each command prints rows of "label win-share rounds" for scripts/balance.py.
+namespace balance
+
+const SEED: u64 = 1000
+const DEFAULT_COUNT: u64 = 100
+
+priv fn row(label: str, tally: Tally) -> str {
+    "$label ${tally.share()} ${tally.rounds.to_f64() / tally.matches.to_f64()}\n"
+}
+
+/// One fighter against all twelve.
+priv fn fighter_rows(id: u64, count: u64) -> str {
+    let rows = ""
+    for foe in 0..engine.FIGHTER_COUNT {
+        let first_seed = SEED + id * 100000 + foe * 1000
+        rows.push(row("$id $foe", play_many([test_player(), test_player()], [id, foe], first_seed, count)))
+    }
+    rows
+}
+
+/// Two kinds of player, with the same fighter on both sides, over all fighters.
+priv fn mirror_row(label: str, players: [Player; 2], count: u64) -> str {
+    let total = Tally { wins: 0.0, matches: 0, rounds: 0 }
+    for id in 0..engine.FIGHTER_COUNT { total.add(play_many(players, [id, id], SEED + id * 1000, count)) }
+    row(label, total)
+}
+
+priv fn question_players(name: str) -> Option<[Player; 2]> {
+    let hard = level_player(.Hard)
+    match name {
+        "medium-easy" => .Some([level_player(.Medium), level_player(.Easy)])
+        "hard-medium" => .Some([hard, level_player(.Medium)])
+        "hard-easy" => .Some([hard, level_player(.Easy)])
+        "always-deep" => .Some([.AlwaysDeep, hard])
+        "always-quick" => .Some([.AlwaysQuick, hard])
+        "always-largest" => .Some([.AlwaysLargest, hard])
+        "reader-guesser" => .Some([planner(1.0), planner(0.5)])
+        "reader-misreader" => .Some([planner(1.0), planner(0.0)])
+        _ => .None
+    }
+}
+
+priv fn planner(card_skill: f64) -> Player {
+    .Planner { policy: engine.Policy { depth: TEST_DEPTH, random_share: 0.0, card_skill }, has_memory: false }
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let name = if args.len() > 0 { args[0].clone() } else { "" }
+        let count = if args.len() > 1 { args[1].parse_u64() ?? DEFAULT_COUNT } else { DEFAULT_COUNT }
+        let fighter_id: Option<u64> = try name.parse_u64()
+        if fighter_id is .Some(id) {
+            std.sys.Stdio.write_out(fighter_rows(id, count))?
+            return 0
+        }
+        let .Some(players) = question_players(name) else {
+            std.sys.Stdio.eprintln("usage: balance <fighter number or question> [matches]")
+            return 2
+        }
+        std.sys.Stdio.write_out(mirror_row(name, players, count))?
+        0
+    }
+}

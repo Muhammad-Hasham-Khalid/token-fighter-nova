@@ -1,0 +1,177 @@
+/// A 960 x 540 picture in memory. The browser only copies it to the screen.
+namespace web
+
+pub const WIDTH: i64 = 960
+pub const HEIGHT: i64 = 540
+pub const PIXEL_COUNT: u64 = 518400
+const OPAQUE: u32 = 0xff00_0000
+/// Mixing amounts go from 0 to FULL.
+pub const FULL: u32 = 256
+const STAR_BLOCK: i64 = 2
+
+/// `offset_x` and `offset_y` move everything that is drawn, for screen shake.
+pub struct Canvas {
+    pixels: Vec<u32>
+    /// The pictures from atlas.png, as 0xAARRGGBB. Empty until the browser has loaded them.
+    atlas: Vec<u32>
+    offset_x: i64
+    offset_y: i64
+}
+
+/// How to draw a picture from the atlas.
+@derive(Copy)
+pub struct Look {
+    pub scale: i64
+    pub is_flipped: bool
+    /// The color to mix in, and how much of it.
+    pub tint: u32
+    pub tint_amount: u32
+    pub opacity: u32
+}
+
+pub fn Look.plain(scale: i64) -> Look {
+    Look { scale, is_flipped: false, tint: 0, tint_amount: 0, opacity: FULL }
+}
+
+pub fn Canvas.new() -> Canvas {
+    Canvas { pixels: Vec.filled(PIXEL_COUNT, 0), atlas: [], offset_x: 0, offset_y: 0 }
+}
+
+/// Keeps the pictures that the browser decoded, given as RGBA bytes.
+pub fn Canvas.load_atlas(mut c: Canvas, rgba: [u32]) {
+    c.atlas = [swap_red_and_blue(color) for color in rgba]
+}
+
+pub fn Canvas.has_atlas(c: Canvas) -> bool { c.atlas.len() == (ATLAS_WIDTH * ATLAS_HEIGHT).to_u64() }
+
+priv fn swap_red_and_blue(color: u32) -> u32 { color & 0xff00_ff00 | (color & 0xff) << 16 | color >> 16 & 0xff }
+
+/// `share` is the part of `b`, from 0 to FULL.
+pub fn mix(a: u32, b: u32, share: u32) -> u32 {
+    let rest = FULL - share
+    let red_blue = (a & 0xff00ff) * rest + (b & 0xff00ff) * share
+    let green = (a & 0xff00) * rest + (b & 0xff00) * share
+    red_blue >> 8 & 0xff00ff | green >> 8 & 0xff00
+}
+
+/// A share from 0 to 1 as a mixing amount.
+pub fn amount(share: f64) -> u32 { (std.f64.clamp(share, 0.0, 1.0) * 256.0).to_u32() }
+
+pub fn Canvas.shift(mut c: Canvas, x: i64, y: i64) {
+    c.offset_x = x
+    c.offset_y = y
+}
+
+/// The part of a box that is on the screen: left, right, top, bottom.
+priv fn Canvas.clip(c: Canvas, x: i64, y: i64, width: i64, height: i64) -> [i64; 4] {
+    [
+        std.num.clamp(x + c.offset_x, 0, WIDTH), std.num.clamp(x + c.offset_x + width, 0, WIDTH),
+        std.num.clamp(y + c.offset_y, 0, HEIGHT), std.num.clamp(y + c.offset_y + height, 0, HEIGHT),
+    ]
+}
+
+pub fn Canvas.rect(mut c: Canvas, x: i64, y: i64, width: i64, height: i64, color: u32) {
+    let box = c.clip(x, y, width, height)
+    for row in box[2]..box[3] {
+        for column in box[0]..box[1] { c.pixels[(row * WIDTH + column).to_u64()] = color }
+    }
+}
+
+/// A see-through box. `opacity` goes from 0 to FULL.
+pub fn Canvas.shade(mut c: Canvas, x: i64, y: i64, width: i64, height: i64, color: u32, opacity: u32) {
+    let box = c.clip(x, y, width, height)
+    for row in box[2]..box[3] {
+        for column in box[0]..box[1] {
+            let i = (row * WIDTH + column).to_u64()
+            c.pixels[i] = mix(c.pixels[i], color, opacity)
+        }
+    }
+}
+
+/// A box whose color changes from top to bottom.
+pub fn Canvas.gradient(mut c: Canvas, x: i64, y: i64, width: i64, height: i64, top: u32, bottom: u32) {
+    for row in 0..height { c.rect(x, y + row, width, 1, mix(top, bottom, (row * 256 / height).to_u32())) }
+}
+
+/// A panel with a shadow, trimmed corners, a border of two pixels and a light upper edge.
+pub fn Canvas.panel(mut c: Canvas, box: Region, top: u32, bottom: u32, border: u32) {
+    c.shade(box.x + 4, box.y + 5, box.width, box.height, INK, 110)
+    c.rect(box.x + 3, box.y, box.width - 6, box.height, border)
+    c.rect(box.x, box.y + 3, box.width, box.height - 6, border)
+    c.rect(box.x + 1, box.y + 1, box.width - 2, box.height - 2, border)
+    c.gradient(box.x + 2, box.y + 2, box.width - 4, box.height - 4, top, bottom)
+    c.shade(box.x + 3, box.y + 2, box.width - 6, 2, WHITE, 120)
+}
+
+/// One square of a prompt block or of the energy meter, with light and dark edges.
+pub fn Canvas.cell(mut c: Canvas, x: i64, y: i64, size: i64, color: u32) {
+    c.rect(x, y, size, size, INK)
+    c.rect(x + 1, y + 1, size - 2, size - 2, color)
+    c.shade(x + 1, y + 1, size - 2, 2, WHITE, 140)
+    c.shade(x + 1, y + 1, 2, size - 2, WHITE, 90)
+    c.shade(x + 1, y + size - 3, size - 2, 2, INK, 90)
+    c.shade(x + size - 3, y + 1, 2, size - 2, INK, 60)
+}
+
+pub fn Canvas.ellipse(mut c: Canvas, x: i64, y: i64, radius_x: i64, radius_y: i64, color: u32, opacity: u32) {
+    for row in -radius_y..=radius_y {
+        let share = row.to_f64() / (radius_y.to_f64() + 0.5)
+        let half = std.f64.round(radius_x.to_f64() * std.f64.sqrt(1.0 - share * share)).to_i64()
+        c.shade(x - half, y + row, half * 2 + 1, 1, color, opacity)
+    }
+}
+
+/// A comic star with spikes, drawn in blocks. `turn` rotates it.
+pub fn Canvas.star(mut c: Canvas, x: i64, y: i64, radius: i64, spikes: f64, turn: f64, color: u32) {
+    let outer = radius.to_f64()
+    let steps = radius / STAR_BLOCK
+    for row in -steps..=steps {
+        let dy = row * STAR_BLOCK
+        if y + dy >= -STAR_BLOCK && y + dy < HEIGHT {
+            for column in -steps..=steps {
+                let dx = column * STAR_BLOCK
+                if x + dx >= -STAR_BLOCK && x + dx < WIDTH && is_in_star(dx.to_f64(), dy.to_f64(), outer, spikes, turn) {
+                    c.rect(x + dx, y + dy, STAR_BLOCK, STAR_BLOCK, color)
+                }
+            }
+        }
+    }
+}
+
+priv fn is_in_star(dx: f64, dy: f64, outer: f64, spikes: f64, turn: f64) -> bool {
+    let distance = std.f64.hypot(dx, dy)
+    if distance <= outer * 0.55 { return true }
+    if distance > outer { return false }
+    let angle = std.f64.atan2(dy, dx) / std.f64.TAU * spikes + turn
+    let ridge = std.f64.abs(std.f64.fract(angle + spikes) - 0.5) * 2.0
+    distance <= outer * (0.55 + 0.45 * ridge)
+}
+
+/// Draws a part of the atlas (x, y, width, height) with its upper left corner at `x`, `y`.
+pub fn Canvas.picture(mut c: Canvas, part: [i64; 4], x: i64, y: i64, look: Look) {
+    if !c.has_atlas() { return }
+    let box = c.clip(x, y, part[2] * look.scale, part[3] * look.scale)
+    let left = x + c.offset_x
+    let top = y + c.offset_y
+    for row in box[2]..box[3] {
+        let source_row = (part[1] + (row - top) / look.scale) * ATLAS_WIDTH + part[0]
+        for column in box[0]..box[1] {
+            let step = (column - left) / look.scale
+            let source = source_row + (if look.is_flipped { part[2] - 1 - step } else { step })
+            let color = c.atlas[source.to_u64()]
+            let alpha = color >> 24
+            if alpha > 0 {
+                let tinted = if look.tint_amount == 0 { color & 0xffffff } else { mix(color, look.tint, look.tint_amount) }
+                let cover = (alpha + 1) * look.opacity >> 8
+                let i = (row * WIDTH + column).to_u64()
+                c.pixels[i] = if cover >= FULL { tinted } else { mix(c.pixels[i], tinted, cover) }
+            }
+        }
+    }
+}
+
+/// Copies the picture out as the RGBA bytes that a browser canvas wants.
+pub fn Canvas.present(c: Canvas, mut out: [u32]) {
+    let count = std.num.min(out.len(), c.pixels.len())
+    for i in 0..count { out[i] = OPAQUE | swap_red_and_blue(c.pixels[i]) }
+}
