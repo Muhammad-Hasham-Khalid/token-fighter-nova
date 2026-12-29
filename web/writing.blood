@@ -1,0 +1,90 @@
+/// The prompts that a player writes. Each one goes into the queue and then works like any other.
+/// Two players share one screen, so there the other one would read along, and nobody writes.
+namespace web
+
+/// What became of a written prompt. The numbers go to web/public/writer.js.
+pub const WRITING_ADDED: u32 = 0
+pub const WRITING_EMPTY: u32 = 1
+pub const WRITING_USED: u32 = 2
+pub const WRITING_CLOSED: u32 = 3
+
+pub fn Game.has_writer(g: Game, side: u64) -> bool {
+    side == WRITER_SIDE && (g.mode is .Computer(_) || g.mode == .Training)
+}
+
+pub fn Game.can_write(g: Game) -> bool {
+    g.has_writer(WRITER_SIDE) && g.screen == .Pick && g.picks[WRITER_SIDE].is_none() && g.bout.can_write(WRITER_SIDE)
+}
+
+pub fn Game.start_writing(mut g: Game) {
+    if !g.has_writer(WRITER_SIDE) { return }
+    if !g.can_write() { return g.play(.Denied) }
+    g.play(.Confirm)
+    g.is_writing = true
+}
+
+pub fn Game.stop_writing(mut g: Game) {
+    g.play(.Cursor)
+    g.is_writing = false
+}
+
+/// The text without spaces around it and without what is over the limit.
+priv fn tidy(text: str) -> str {
+    let trimmed = text.trim()
+    let end: u64 = 0
+    let count: u64 = 0
+    for letter in trimmed.chars() {
+        if count == MOST_WRITTEN { break }
+        end += byte_count(letter)
+        count += 1
+    }
+    trimmed[0..end].clone()
+}
+
+/// Puts a prompt into the queue. With another answer than WRITING_ADDED the player can go on writing.
+pub fn Game.write(mut g: Game, text: str) -> u32 {
+    if !g.is_writing || !g.can_write() { return WRITING_CLOSED }
+    let words = tidy(text)
+    if words.is_empty() { return WRITING_EMPTY }
+    for old in g.written {
+        if engine.is_same_idea(old, words) || old == words {
+            g.play(.Denied)
+            return WRITING_USED
+        }
+    }
+    g.bout.write(WRITER_SIDE, engine.judge(words))
+    g.before = g.bout
+    g.written.push(move words)
+    g.is_writing = false
+    g.play(.Deal)
+    // The queue is open to see, so the computer may think again unless it already picked.
+    if g.picks[COMPUTER_SIDE].is_none() { g.plan_computer_pick(COMPUTER_SIDE) }
+    WRITING_ADDED
+}
+
+/// The words of any prompt in a match.
+pub fn Game.prompt_text(g: Game, prompt: engine.Prompt) -> str {
+    if !prompt.is_written() { return prompt.text() }
+    if g.written.is_empty() { "" } else { g.written[g.written.len() - 1].clone() }
+}
+
+/// What the button above the queue says, and whether it works now.
+priv fn Game.writer_label(g: Game) -> (str, bool) {
+    let state = g.before.sides[WRITER_SIDE]
+    for slot in 0..state.queued { if state.queue[slot].is_written() { return ("YOURS IS IN THE QUEUE", false) } }
+    if g.before.round < state.writes_from {
+        let rounds = state.writes_from - g.before.round
+        return (if rounds == 1 { "WRITE AGAIN NEXT ROUND" } else { "WRITE AGAIN IN $rounds ROUNDS" }, false)
+    }
+    ("WRITE YOUR OWN", true)
+}
+
+pub fn Game.draw_writer(g: Game, mut c: Canvas, side: u64) {
+    if !g.has_writer(side) { return }
+    let box = write_region(side)
+    let label = g.writer_label()
+    let color = if label.1 { GLOW } else { FADED }
+    c.panel(box, mix(color, WHITE, 60), color, INK)
+    if label.1 { draw_key(mut c, box.x + 6, box.y + 8, "R") }
+    c.text_center(.Tiny, box.center() + (if label.1 { 9 } else { 0 }), box.y + 6, label.0, INK)
+}

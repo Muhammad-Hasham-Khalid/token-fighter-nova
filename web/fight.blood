@@ -123,7 +123,7 @@ priv fn strike_label(strike: engine.Strike) -> str {
 }
 
 /// The picked prompt with its token counter, and in the end where the tokens went.
-priv fn draw_result(mut c: Canvas, scene: Scene, side: u64, clock: f64) {
+priv fn Game.draw_result(g: Game, mut c: Canvas, scene: Scene, side: u64, clock: f64) {
     let strike = scene.report.strikes[side]
     let is_prompt = strike.kind == .Prompt
     let full = result_region(side)
@@ -138,7 +138,7 @@ priv fn draw_result(mut c: Canvas, scene: Scene, side: u64, clock: f64) {
     let is_judged = clock >= (if scene.is_quiet() { REVEAL_SECONDS } else { IMPACT_AT })
     c.text_center(.Tiny, box.center(), box.y + 2, if is_judged { effect_note(scene.report, side) } else { strike_label(strike) }, INK)
     if !is_prompt { return }
-    let lines = Font.Tiny.wrap(strike.prompt.text(), box.width - RESULT_MARGIN)
+    let lines = Font.Tiny.wrap_within(g.prompt_text(strike.prompt), box.width - RESULT_MARGIN, MOST_LINES)
     for i in 0..lines.len() { c.text_center(.Tiny, box.center(), box.y + (if lines.len() == 1 { 28 } else { 20 }) + i.to_i64() * 16, lines[i], INK) }
     c.shout(.Title, box.center(), box.y + 53, grouped(scene.shown_tokens(side, clock)), WHITE)
     let split = if clock < LAUNCH_AT - 0.1 { "TOKENS" } else {
@@ -218,7 +218,7 @@ priv fn Game.draw_show(g: Game, mut c: Canvas, scene: Scene) {
     for side in 0u64..2 {
         let strike = scene.report.strikes[side]
         g.draw_lane_in_show(mut c, side, if strike.kind == .Prompt { .Some(strike.slot) } else { .None })
-        draw_result(mut c, scene, side, clock)
+        g.draw_result(mut c, scene, side, clock)
         let state = g.before.sides[side]
         draw_status(mut c, side, engine.Side { energy: scene.shown_energy(side, state.energy, clock), ..state }, scene.shown_hp(side, clock))
     }

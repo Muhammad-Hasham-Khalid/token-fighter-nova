@@ -9,11 +9,12 @@ const MOST_LINES: u64 = 2
 const FALL_SPEED: f64 = 900.0
 const DROP_STEP: f64 = 0.09
 const LANE_COLOR: u32 = 0x1d1834
+const WRITTEN_PAPER: u32 = 0xffe08a
 
 /// The width for the words of a prompt.
 pub fn prompt_text_width() -> i64 { prompt_region(0, 0).width - TEXT_LEFT - 3 }
 
-pub fn prompt_lines(text: str) -> Vec<str> { Font.Tiny.wrap(text, prompt_text_width()) }
+pub fn prompt_lines(text: str) -> Vec<str> { Font.Tiny.wrap_within(text, prompt_text_width(), MOST_LINES) }
 
 pub fn draw_bolt(mut c: Canvas, x: i64, y: i64, color: u32) {
     c.picture(BOLT, x, y, Look { tint: color, tint_amount: FULL, ..Look.plain(1) })
@@ -57,7 +58,8 @@ priv fn Game.draw_chip(g: Game, mut c: Canvas, chip: Chip) {
     let pick: engine.Pick = if is_thinking { .Think(chip.slot) } else { .Slot(chip.slot) }
     let box = chip.box
     let is_ready = state.can_pick(pick)
-    let paper = if is_ready { PAPER } else { 0xa79bb0 }
+    let is_mine = state.queue[chip.slot].is_written()
+    let paper = if !is_ready { 0xa79bb0 } else if is_mine { WRITTEN_PAPER } else { PAPER }
     let is_shown = g.is_shown_pick(chip.side, .Slot(chip.slot)) || g.is_shown_pick(chip.side, .Think(chip.slot))
     c.panel(box, paper, mix(paper, INK, 26), if is_shown { GLOW } else { INK })
     c.rect(box.x + 2, box.y + 2, 20, box.height - 4, if is_ready { NIGHT_LIGHT } else { NIGHT })
@@ -68,7 +70,7 @@ priv fn Game.draw_chip(g: Game, mut c: Canvas, chip: Chip) {
     draw_bolt(mut c, box.x + 3, cost_y + 4, color)
     c.text(.Tiny, box.x + (if cost < 10 { 12 } else { 9 }), cost_y - 1, "$cost", color)
     let is_training = g.mode == .Training
-    let lines = prompt_lines(state.queue[chip.slot].text())
+    let lines = prompt_lines(g.prompt_text(state.queue[chip.slot]))
     let top = box.y + (box.height - lines.len().to_i64() * LINE_HEIGHT) / 2 - 1
     for i in 0..lines.len() { c.text(.Tiny, box.x + TEXT_LEFT, top + i.to_i64() * LINE_HEIGHT, lines[i], INK) }
     if is_training { draw_estimate(mut c, box, state.estimate(pick).total()) }
@@ -109,9 +111,13 @@ priv fn Game.draw_lane_frame(g: Game, mut c: Canvas, side: u64) {
     c.rect(lane.x + lane.width - 1, lane.y, 3, lane.height, INK)
     c.rect(lane.x - 2, lane.y + lane.height, lane.width + 4, 3, INK)
     c.rect(lane.x, lane.y, lane.width, 2, if side == 0 { SKY } else { DANGER })
-    let state = g.before.sides[side]
-    let is_full = state.queued == engine.QUEUE_SIZE
-    let label = if is_full { "QUEUE FULL: USE ONE" } else { "PROMPTS ${state.queued} OF ${engine.QUEUE_SIZE}" }
+}
+
+priv fn Game.draw_queue_count(g: Game, mut c: Canvas, side: u64) {
+    let lane = lane_region(side)
+    let queued = g.before.sides[side].queued
+    let is_full = queued == engine.QUEUE_SIZE
+    let label = if is_full { "QUEUE FULL: USE ONE" } else { "PROMPTS $queued OF ${engine.QUEUE_SIZE}" }
     c.text_center(.Tiny, lane.center(), lane.y + 28, label, if is_full { GLOW } else { FADED })
 }
 
@@ -136,6 +142,8 @@ priv fn Game.draw_action(g: Game, mut c: Canvas, side: u64, pick: engine.Pick, b
 /// Both lanes are public. What a player picked is not, so READY covers the lane the same way each time.
 pub fn Game.draw_lane(g: Game, mut c: Canvas, side: u64) {
     g.draw_lane_frame(mut c, side)
+    g.draw_queue_count(mut c, side)
+    g.draw_writer(mut c, side)
     for slot in 0..g.before.sides[side].queued {
         g.draw_chip(mut c, Chip { side, slot, box: prompt_region(side, slot).moved(0, g.fall_offset(side, slot)) })
     }

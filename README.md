@@ -19,6 +19,9 @@ counts, and so does how much a model has to think. A one-word question can take 
 
 - A prompt shows the energy it needs, and you need all of it. The energy is for the answer only, so
   hidden thinking is free damage for whoever spots it.
+- Against the computer you can write a prompt of your own, up to 80 characters, once every four rounds. It
+  goes on top of your queue, or takes the place of the newest prompt when the queue is full. The clock waits
+  while you type. The same idea works only once in a match, and here the energy also pays for the thinking.
 - One prompt drops each round. A queue holds six, and a full one gets no more until you use one.
 - Thinking mode opens at 8 energy and costs 3 more. It makes four times the thinking and half of the mistakes.
 - A wrong answer (a hallucination) does 40% of the damage.
@@ -31,7 +34,7 @@ counts, and so does how much a model has to think. A one-word question can take 
 | Player 1 | 1 2 3 4 5 6 | Q | W | E |
 | Player 2 | 7 8 9 0 - = | U | I | O |
 
-Training shows the likely tokens of each prompt. M mutes, F turns shake and flash off, Z is full screen,
+R opens the text box for your own prompt. Training shows the likely tokens of each prompt. M mutes, F turns shake and flash off, Z is full screen,
 Esc goes back to the title. Taps and clicks work too, except with two players.
 
 ## Where the tokens come from
@@ -40,6 +43,13 @@ Each prompt in `engine/data/cards.json` has the tokens an average model needs fo
 thinking, and how far the model sets the length itself. A talkative fighter thinks more, and writes more
 where the prompt leaves the length open. The real number is then 6% to 30% above or below that estimate.
 So "a 12,000-word story" is always about 12,000 words, and "explain" depends on who explains.
+
+A typed prompt has no such numbers, so `engine/judge.blood` guesses them in the browser. It is a weighted sum
+over the words, with no AI model and no network. `tools/train_judge.py` learned the weights from the 800
+prompts in `engine/data/typed-prompts.json` and the prompts of the game. On the 150 other prompts in
+`typed-prompts-check.json` it is in the right length group half of the time and at most one group off 95% of
+the time (under 12, 60, 300 or 1,500 tokens, or more). The numbers it learned from are estimates, not counts
+of real answers.
 
 ## Commands
 
@@ -51,6 +61,7 @@ So "a 12,000-word story" is always about 12,000 words, and "explain" depends on 
 | `scripts/build.sh` | Builds the site into `dist/`. Commit the result. |
 | `uv run -q tools/bake_art.py` | Packs `art/` into `web/public/atlas.png`. Needed only when the art changes. |
 | `uv run -q tools/bake_sounds.py` | Packs `art/sounds/` and `art/ambience/` into the two mp3 files in `web/public/`. Needs `ffmpeg`, and only when the sounds change. |
+| `uv run -q tools/train_judge.py` | Learns to read typed prompts again, after a change in `engine/data/`. Never add the check prompts to the ones it learns from. |
 | `npx wrangler dev` | Serves `dist/` on this computer |
 | `npx wrangler deploy` | Puts `dist/` online from this computer |
 
@@ -71,7 +82,7 @@ repository to a Worker named `token-fighter-nova`, leave the build command empty
 - `engine/`: rules, match and computer opponent, with no browser code. Balance values are in `engine/rules.blood`.
 - `engine/data/`: fighters and cards. The build turns them into Blood source in `engine/generated/`.
 - `balance/`: the match simulator behind `scripts/balance.py`.
-- `web/`: screens, input and drawing.
+- `web/`: screens, input and drawing. `web/writing.blood` and `web/public/writer.js` are the text box.
 - `web/stance.blood`: where a fighter is and which of its own moves it does at each moment of a round.
 - `web/signature.blood` and `web/public/fighter-sounds.js`: the colors, words and sounds of each fighter's moves.
 - `art/`: source sprites, sounds and fonts. Authors and licences are in `art/CREDITS.md`.

@@ -223,3 +223,43 @@ test "different seeds never share random numbers between rounds" {
     }
     for i in 0..first.len() { for j in 0..i { assert first[i] != first[j] } }
 }
+
+test "writing needs four rounds since the last time and no other written prompt in the queue" {
+    let m = Match.new(1, [0, 1])
+    let judged = judge("say ok")
+    m.write(0, judged)
+    let side = m.sides[0]
+    assert side.queued == QUEUE_SIZE && side.queue[QUEUE_SIZE - 1].is_written() && !m.can_write(0) && m.can_write(1)
+    m.write(0, judged)
+    assert m.sides[0].queued == QUEUE_SIZE
+    let _ = m.resolve([.Slot(QUEUE_SIZE - 1), .Nothing])
+    assert !m.can_write(0)
+    m.round = 1 + WRITE_EVERY
+    assert m.can_write(0)
+    // The queue is full again, so the newest prompt makes room.
+    let before = waiting(m.sides[0])
+    m.write(0, judged)
+    let after = waiting(m.sides[0])
+    assert after.len() == QUEUE_SIZE && after[0..QUEUE_SIZE - 1] == before[0..QUEUE_SIZE - 1] && after[QUEUE_SIZE - 1].is_written()
+    m.round += WRITE_EVERY
+    assert !m.can_write(0)
+}
+
+test "a written prompt makes about the tokens that its words were judged to make" {
+    let m = Match.new(1, [0, 1])
+    let judged = Judged { answer_step: 40, thinking_step: 40 }
+    m.write(0, judged)
+    m.sides[0].energy = MAX_ENERGY
+    let strike = m.resolve([.Slot(QUEUE_SIZE - 1), .Nothing]).strikes[0]
+    assert strike.kind == .Prompt && strike.tokens > step_tokens(40) && strike.tokens < step_tokens(40) * 2.5
+}
+
+test "a written trick question costs energy for its thinking" {
+    let m = Match.new(1, [0, 1])
+    let prices: Vec<u64> = []
+    for thinking_step in [13u64, 50] {
+        m.sides[0].queue[0] = Judged { answer_step: 6, thinking_step }.prompt()
+        prices.push(m.sides[0].cost_of(0, false))
+    }
+    assert prices[1] > prices[0] + 2
+}

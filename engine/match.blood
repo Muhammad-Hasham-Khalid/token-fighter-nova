@@ -8,6 +8,8 @@ pub const REST_ENERGY: u64 = 5
 pub const START_PROMPTS: u64 = 5
 /// A match ends with a knockout. This only stops two players who never attack.
 pub const LAST_ROUND: u64 = 60
+/// A side can write a prompt of its own once in so many rounds.
+pub const WRITE_EVERY: u64 = 4
 const DICE_STREAM: u64 = 2
 const OPEN_SOURCE_ENERGY: u64 = 2
 const MIGHTY_REST_ENERGY: u64 = 2
@@ -26,6 +28,8 @@ pub struct Side {
     pub queued: u64
     /// How many prompts have dropped so far.
     pub drawn: u64
+    /// The first round in which this side can write a prompt.
+    pub writes_from: u64
     pub total_tokens: f64
 }
 
@@ -88,7 +92,7 @@ pub fn Side.new(id: u64) -> Side {
     let none = Prompt { template: 0, variant: 0, thing: 0 }
     Side {
         fighter: id, hp: fighter(id).hp, energy: START_ENERGY, queue: [none, none, none, none, none, none], queued: 0, drawn: 0,
-        total_tokens: 0.0,
+        writes_from: 1, total_tokens: 0.0,
     }
 }
 
@@ -97,7 +101,7 @@ pub fn Side.is_overclocked(s: Side) -> bool { s.hp > 0.0 && s.hp_share() <= OVER
 /// The energy for the prompt in `slot`.
 pub fn Side.cost_of(s: Side, slot: u64, is_thinking: bool) -> u64 {
     let me = fighter(s.fighter)
-    let price = me.energy_for(s.queue[slot].card())
+    let price = me.energy_for(s.queue[slot].priced_card())
     if is_thinking { price + me.think_cost(s.is_overclocked()) } else { price }
 }
 
@@ -177,6 +181,23 @@ priv fn Match.judge(m: Match) -> Outcome {
     let b = m.sides[1].hp_share()
     if a == b { return .Draw }
     if a > b { .Won(0) } else { .Won(1) }
+}
+
+/// Only one written prompt can wait in the queue.
+pub fn Match.can_write(m: Match, side: u64) -> bool {
+    let s = m.sides[side]
+    for place in 0..s.queued { if s.queue[place].is_written() { return false } }
+    m.outcome == .Playing && m.round >= s.writes_from
+}
+
+/// Puts a prompt of the player on top of its queue, where it waits like any other. In a full queue it
+/// takes the place of the newest one.
+pub fn Match.write(mut m: Match, side: u64, judged: Judged) {
+    if !m.can_write(side) { return }
+    let place = std.num.min(m.sides[side].queued, QUEUE_SIZE - 1)
+    m.sides[side].queue[place] = judged.prompt()
+    m.sides[side].queued = place + 1
+    m.sides[side].writes_from = m.round + WRITE_EVERY
 }
 
 /// Plays one round. A pick that the side cannot make becomes Nothing.

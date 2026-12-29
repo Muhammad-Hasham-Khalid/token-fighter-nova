@@ -6,7 +6,7 @@ test "every prompt fits in its place in the lane in two lines" {
         for variant in 0..shape.variant_count {
             for thing in 0..std.num.max(shape.thing_count, 1) {
                 let text = engine.Prompt { template: id, variant, thing }.text()
-                let lines = prompt_lines(text)
+                let lines = Font.Tiny.wrap(text, prompt_text_width())
                 assert lines.len() <= MOST_LINES
                 for line in lines { assert Font.Tiny.width(line) <= prompt_text_width() }
             }

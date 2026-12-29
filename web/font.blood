@@ -103,6 +103,32 @@ pub fn Font.wrap(f: Font, text: str, width: i64) -> Vec<str> {
     lines
 }
 
+/// The bytes that a character takes in a text.
+pub fn byte_count(code: u32) -> u64 { if code < 0x80 { 1 } else if code < 0x800 { 2 } else if code < 0x10000 { 3 } else { 4 } }
+
+/// `text` without its end, so that it and three dots fit in `width`.
+priv fn Font.cut(f: Font, text: str, width: i64) -> str {
+    let end: u64 = 0
+    for letter in text.chars() {
+        let next = end + byte_count(letter)
+        if f.width("${text[0..next]}...") > width { break }
+        end = next
+    }
+    "${text[0..end]}..."
+}
+
+/// Splits any text into at most `most` lines. What is too much for them ends in three dots.
+pub fn Font.wrap_within(f: Font, text: str, width: i64, most: u64) -> Vec<str> {
+    let all = f.wrap(text, width)
+    let lines: Vec<str> = []
+    for i in 0..std.num.min(all.len(), most) {
+        let is_cut = i + 1 == most && all.len() > most
+        let line = if is_cut { "${all[i]} ${all[i + 1]}" } else { all[i].clone() }
+        lines.push(if f.width(line) > width { f.cut(line, width) } else { move line })
+    }
+    lines
+}
+
 /// 14808.2 becomes "14,808".
 pub fn grouped(number: f64) -> str {
     let whole = std.f64.round(number).to_u64()

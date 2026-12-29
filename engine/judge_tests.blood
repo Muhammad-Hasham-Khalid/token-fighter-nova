@@ -1,0 +1,28 @@
+namespace engine
+
+priv fn answer_of(text: str) -> f64 { step_tokens(judge(text).answer_step) }
+
+priv fn thinking_of(text: str) -> f64 { step_tokens(judge(text).thinking_step) }
+
+test "a longer request makes a longer answer" {
+    assert answer_of("say ok") < answer_of("explain rain in one paragraph")
+    assert answer_of("explain rain in one paragraph") < answer_of("write a 900-word story about rain")
+    assert answer_of("write a 900-word story about rain") < answer_of("write a 9,000-word story about rain")
+}
+
+test "a puzzle with a short answer takes more thinking than small talk" {
+    assert thinking_of("is 1,000,003 prime? yes or no") > thinking_of("say hi") * 4.0
+}
+
+test "any text has an answer, also an empty one, signs and other alphabets" {
+    for text in ["", " ", "?", "$$$$", "_", "سلام", "🤖🤖", "9999999999999999999999999999", "it's '' a"] {
+        let judged = judge(text)
+        assert judged.answer_step >= 4 && judged.answer_step <= 56 && judged.thinking_step >= 13 && judged.thinking_step <= 58
+    }
+}
+
+test "the same question with another number is the same idea" {
+    assert is_same_idea("Is 7919 prime? yes or no", "is 104,729 prime? Yes or no.")
+    assert !is_same_idea("Is 7919 prime? yes or no", "write a novel about a duck")
+    assert !is_same_idea("", "")
+}

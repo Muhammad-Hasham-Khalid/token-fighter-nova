@@ -20,6 +20,7 @@ QUESTIONS = {
     "always-largest": ("Always the largest prompt against Hard", 0, 0.45),
     "always-dearest": ("Always the dearest prompt against Hard", 0, 0.45),
     "always-guard": ("Always Guard against Hard", 0, 0.20),
+    "writer-hard": ("Hard with typed trick questions against Hard", 0.50, 0.65),
     "reader-guesser": ("Reads each prompt well against a guess", 0.55, 1),
     "reader-misreader": ("Reads each prompt well against badly", 0.60, 1),
 }

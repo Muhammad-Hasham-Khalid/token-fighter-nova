@@ -1,0 +1,314 @@
+/// Guesses how many tokens a prompt makes that a player typed. It is a weighted sum over the words,
+/// learned by tools/train_judge.py, which must read a prompt in exactly the same way.
+namespace engine
+
+const BUCKETS: u64 = 8192
+const FACT_SCALE: f64 = 2.0
+const PATTERN_SCALE: f64 = 1.5
+const GRAM: u64 = 4
+const MOST_STATED: f64 = 40000.0
+const MIDDLE_LEVEL: f64 = 32.0
+/// How many words after a number can still say what it counts, as in "5 very short jokes".
+const REACH: u64 = 3
+/// Every number of tokens is kept as so many quarters of a doubling.
+const STEPS_PER_DOUBLING: f64 = 4.0
+const LOWEST_ANSWER_STEP: f64 = 4.0
+const HIGHEST_ANSWER_STEP: f64 = 56.0
+const LOWEST_THINKING_STEP: f64 = 13.0
+const HIGHEST_THINKING_STEP: f64 = 58.0
+const LN_2: f64 = 0.6931471805599453
+/// Two prompts with this share of their patterns in common are the same idea.
+const SAME_IDEA: f64 = 0.5
+
+@derive(Copy, Eq, Show)
+pub struct Judged { pub answer_step: u64, pub thinking_step: u64 }
+
+@derive(Copy, Eq)
+enum PieceKind { Word, Number, Sign }
+
+struct Piece { kind: PieceKind, text: str }
+
+pub fn step_tokens(step: u64) -> f64 { std.f64.round(std.f64.pow(2.0, step.to_f64() / STEPS_PER_DOUBLING)) }
+
+/// Lower case ASCII, where every other character is a ~.
+priv fn plain(text: str) -> str {
+    let out = ""
+    for code in text.chars() {
+        let letter: u32 = match code {
+            0x2018 => 39
+            0x2019 => 39
+            0x201c => 34
+            0x201d => 34
+            _ => if code >= 65 && code <= 90 { code + 32 } else if code < 128 { code } else { 126 }
+        }
+        out.push_byte(letter.to_u8() & 127)
+    }
+    out
+}
+
+priv fn is_digit(byte: u8) -> bool { byte >= 48 && byte <= 57 }
+
+priv fn is_letter(byte: u8) -> bool { (byte >= 97 && byte <= 122) || byte == 39 }
+
+/// Where the word, number or sign that starts at `start` ends.
+priv fn piece_end(line: str, start: u64) -> u64 {
+    let first = line.byte(start)
+    let end = start + 1
+    if is_letter(first) { while end < line.len() && is_letter(line.byte(end)) { end += 1 } }
+    if is_digit(first) { while end < line.len() && (is_digit(line.byte(end)) || line.byte(end) == 44) { end += 1 } }
+    end
+}
+
+priv fn is_space(byte: u8) -> bool { byte == 32 || (byte >= 9 && byte <= 13) }
+
+/// Words, numbers and signs.
+priv fn pieces(line: str) -> Vec<Piece> {
+    let found: Vec<Piece> = []
+    let at: u64 = 0
+    while at < line.len() {
+        let first = line.byte(at)
+        if is_space(first) {
+            at += 1
+            continue
+        }
+        let end = piece_end(line, at)
+        let kind: PieceKind = if is_letter(first) { .Word } else if is_digit(first) { .Number } else { .Sign }
+        found.push(Piece { kind, text: line[at..end].clone() })
+        at = end
+    }
+    found
+}
+
+/// The tokens of one thing of a kind, or 0 for a word that counts nothing.
+priv fn unit_tokens(word: str) -> f64 {
+    let one = if word == "countries" { "country" } else if word.ends_with("s") { word[0..word.len() - 1].clone() } else { word.clone() }
+    match one {
+        "act" => 1500.0
+        "bullet" => 25.0
+        "chapter" => 2500.0
+        "country" => 6.0
+        "day" => 170.0
+        "digit" => 0.8
+        "episode" => 900.0
+        "example" => 50.0
+        "fact" => 28.0
+        "haiku" => 22.0
+        "idea" => 30.0
+        "item" => 10.0
+        "joke" => 35.0
+        "limerick" => 50.0
+        "line" => 11.0
+        "movie" => 12.0
+        "name" => 5.0
+        "page" => 620.0
+        "paragraph" => 140.0
+        "poem" => 150.0
+        "question" => 30.0
+        "reason" => 45.0
+        "recipe" => 350.0
+        "scene" => 700.0
+        "sentence" => 25.0
+        "slide" => 85.0
+        "stanza" => 45.0
+        "step" => 35.0
+        "thing" => 20.0
+        "time" => 3.0
+        "tip" => 40.0
+        "verse" => 50.0
+        "way" => 60.0
+        "week" => 600.0
+        "word" => 1.33
+        _ => 0.0
+    }
+}
+
+priv fn word_number(word: str) -> f64 {
+    match word {
+        "one" => 1.0
+        "two" => 2.0
+        "three" => 3.0
+        "four" => 4.0
+        "five" => 5.0
+        "six" => 6.0
+        "seven" => 7.0
+        "eight" => 8.0
+        "nine" => 9.0
+        "ten" => 10.0
+        "twelve" => 12.0
+        "twenty" => 20.0
+        "fifty" => 50.0
+        "hundred" => 100.0
+        "thousand" => 1000.0
+        "million" => 1000000.0
+        _ => 0.0
+    }
+}
+
+/// What a word after a number multiplies it by.
+priv fn times(word: str) -> f64 {
+    match word {
+        "k" => 1000.0
+        "m" => 1000000.0
+        "hundred" => 100.0
+        "thousand" => 1000.0
+        "million" => 1000000.0
+        _ => 1.0
+    }
+}
+
+priv fn Piece.number(p: Piece) -> f64 {
+    if p.kind != .Number { return word_number(p.text) }
+    let value: f64 = 0.0
+    for i in 0..p.text.len() {
+        let byte = p.text.byte(i)
+        if is_digit(byte) { value = value * 10.0 + (byte - 48).to_f64() }
+    }
+    value
+}
+
+priv fn Piece.is_number(p: Piece) -> bool { p.kind == .Number || word_number(p.text) > 0.0 }
+
+/// An order to keep the answer short, whatever the rest asks for.
+priv fn is_curt(words: Vec<Piece>) -> bool {
+    let line = " ${std.text.join([word.text.clone() for word in words], " ")} "
+    let orders: [str; 23] = [
+        "one word", "single word", "yes or no", "y or n", "true or false", "one letter", "one number", "one digit", "one emoji",
+        "only the", "just the", "only a", "only say", "just say", "say only", "only reply", "reply only", "answer only", "only answer",
+        "number only", "word only", "move only", "no explanation",
+    ]
+    for order in orders { if line.contains(" $order ") { return true } }
+    false
+}
+
+/// The length that the prompt itself states, or 0. `words` has no signs.
+priv fn stated_tokens(words: Vec<Piece>) -> f64 {
+    let most: f64 = 0.0
+    for i in 0..words.len() {
+        let count = words[i].number()
+        if i + 1 < words.len() { count *= times(words[i + 1].text) }
+        for near in (i + 1)..std.num.min(i + 1 + REACH, words.len()) {
+            // From the next number on the words belong to that one. "2 thousand" is still one number.
+            let is_same_number = near == i + 1 && times(words[near].text) > 1.0
+            if words[near].is_number() && !is_same_number { break }
+            let unit = unit_tokens(words[near].text)
+            if unit > 0.0 {
+                most = std.f64.max(most, count * unit)
+                break
+            }
+        }
+    }
+    most
+}
+
+/// What can be counted in a prompt, in the order of ANSWER_FACTS and THINKING_FACTS.
+priv fn facts(line: str) -> [f64; 7] {
+    let words: Vec<Piece> = []
+    let largest: f64 = 0.0
+    let is_question = false
+    for piece in pieces(line) {
+        is_question = piece.text == "?"
+        if piece.kind == .Number { largest = std.f64.max(largest, piece.number()) }
+        if piece.kind != .Sign { words.push(Piece { kind: piece.kind, text: piece.text.clone() }) }
+    }
+    let curt = is_curt(words)
+    let stated = if curt { 0.0 } else { stated_tokens(words) }
+    [
+        if stated > 0.0 { 1.0 } else { 0.0 },
+        std.f64.ln(std.f64.clamp(stated, 1.0, MOST_STATED)) / 5.0,
+        std.f64.ln(largest + 1.0) / 10.0,
+        line.len().to_f64() / 80.0,
+        words.len().to_f64() / 16.0,
+        if is_question { 1.0 } else { 0.0 },
+        if curt { 1.0 } else { 0.0 },
+    ]
+}
+
+/// A number only counts by how many digits it has.
+priv fn Piece.shape(p: Piece) -> str {
+    if p.kind != .Number { return p.text.clone() }
+    let shape = ""
+    for i in 0..p.text.len() { if is_digit(p.text.byte(i)) && shape.len() < 9 { shape.push("#") } }
+    shape
+}
+
+/// The FNV-1a code of a pattern.
+priv fn code_of(pattern: str) -> u64 {
+    let code: u64 = 2166136261
+    for i in 0..pattern.len() { code = ((code ^ pattern.byte(i).to_u64()) * 16777619) & 0xffff_ffff }
+    code
+}
+
+priv fn add_code(mut codes: Vec<u64>, pattern: str) {
+    let code = code_of(pattern)
+    if !codes.contains(code) { codes.push(code) }
+}
+
+/// The codes of what to look up: words, pairs and edges first, then all runs of four letters.
+priv fn patterns(line: str) -> [Vec<u64>; 2] {
+    let shapes: Vec<str> = [piece.shape() for piece in pieces(line)]
+    let words: Vec<u64> = []
+    let grams: Vec<u64> = []
+    if shapes.is_empty() { return [move words, move grams] }
+    for i in 0..shapes.len() {
+        add_code(mut words, "w${shapes[i]}")
+        if i + 1 < shapes.len() { add_code(mut words, "b${shapes[i]} ${shapes[i + 1]}") }
+    }
+    add_code(mut words, "f${shapes[0]}")
+    add_code(mut words, if shapes.len() > 1 { "g${shapes[0]} ${shapes[1]}" } else { "g${shapes[0]}" })
+    add_code(mut words, "l${shapes[shapes.len() - 1]}")
+    let joined = " ${std.text.join(shapes, " ")} "
+    for at in 0..(joined.len() + 1 - std.num.min(GRAM, joined.len())) {
+        if at + GRAM <= joined.len() { add_code(mut grams, "c${joined[at..at + GRAM]}") }
+    }
+    [move words, move grams]
+}
+
+/// The place of a character in 0-9, A-Z, a-z, - and _.
+priv fn level(letter: u8) -> f64 {
+    let place = if letter == 45 { 62 } else if letter == 95 { 63 } else if letter <= 57 { letter - 48 } else if letter <= 90 { letter - 55 } else { letter - 61 }
+    place.to_f64() - MIDDLE_LEVEL
+}
+
+/// What was learned for one of the two numbers.
+@derive(Copy)
+struct Lesson { start: f64, step: f64, facts: [f64; 7], patterns: view str }
+
+priv fn Lesson.log_tokens(lesson: Lesson, seen: [f64; 7], groups: [Vec<u64>; 2]) -> f64 {
+    let sum = lesson.start
+    for i in 0u64..7 { sum += seen[i] * FACT_SCALE * lesson.facts[i] }
+    for group in groups {
+        let share = PATTERN_SCALE * lesson.step / std.f64.sqrt(std.f64.max(group.len().to_f64(), 1.0))
+        for code in group {
+            let weight = level(lesson.patterns.byte(code % BUCKETS)) * share
+            sum += if code >> 31 == 1 { weight } else { -weight }
+        }
+    }
+    sum
+}
+
+priv fn step_of(log_tokens: f64, lowest: f64, highest: f64) -> u64 {
+    std.f64.clamp(std.f64.floor(STEPS_PER_DOUBLING * log_tokens / LN_2 + 0.5), lowest, highest).to_u64()
+}
+
+/// The tokens that a usual model is expected to make of any text.
+pub fn judge(text: str) -> Judged {
+    let line = plain(text)
+    let seen = facts(line)
+    let groups = patterns(line)
+    let answer = Lesson { start: ANSWER_START, step: ANSWER_STEP, facts: ANSWER_FACTS, patterns: answer_patterns() }
+    let thinking = Lesson { start: THINKING_START, step: THINKING_STEP, facts: THINKING_FACTS, patterns: thinking_patterns() }
+    Judged {
+        answer_step: step_of(answer.log_tokens(seen, groups), LOWEST_ANSWER_STEP, HIGHEST_ANSWER_STEP),
+        thinking_step: step_of(thinking.log_tokens(seen, groups), LOWEST_THINKING_STEP, HIGHEST_THINKING_STEP),
+    }
+}
+
+/// Whether two prompts are nearly the same words, also with another number in them.
+pub fn is_same_idea(a: str, b: str) -> bool {
+    let mine = patterns(plain(a))
+    let theirs = patterns(plain(b))
+    let shared: u64 = 0
+    for code in mine[1] { if theirs[1].contains(code) { shared += 1 } }
+    let average = (mine[1].len() + theirs[1].len()).to_f64() / 2.0
+    average > 0.0 && shared.to_f64() >= SAME_IDEA * average
+}

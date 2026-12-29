@@ -112,6 +112,33 @@ pub fn nova_key(handle: u64, key: u32) -> bool {
     std.hot.try_box_put(handle, move game).is_none()
 }
 
+/// Whether the browser should show its text box now, for a prompt of the player.
+@export("nova_is_writing")
+pub fn nova_is_writing(handle: u64) -> bool {
+    let .Some(game) = std.hot.try_box_take<Game>(handle) else { return false }
+    let is_writing = game.is_writing
+    let _ = std.hot.try_box_put(handle, move game)
+    is_writing
+}
+
+/// Hands in the words of the player as UTF-8. The WRITING_ constants say what became of them.
+@export("nova_write")
+pub fn nova_write(handle: u64, words: [u8]) -> u32 {
+    let known: Option<str> = try std.text.from_utf8_slice(words)
+    let .Some(text) = known else { return WRITING_EMPTY }
+    let .Some(game) = std.hot.try_box_take<Game>(handle) else { return WRITING_CLOSED }
+    let answer = game.write(text)
+    let _ = std.hot.try_box_put(handle, move game)
+    answer
+}
+
+@export("nova_stop_writing")
+pub fn nova_stop_writing(handle: u64) -> bool {
+    let .Some(game) = std.hot.try_box_take<Game>(handle) else { return false }
+    if game.is_writing { game.stop_writing() }
+    std.hot.try_box_put(handle, move game).is_none()
+}
+
 @export("nova_tap")
 pub fn nova_tap(handle: u64, x: i32, y: i32) -> bool {
     let .Some(game) = std.hot.try_box_take<Game>(handle) else { return false }

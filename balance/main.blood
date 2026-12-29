@@ -5,6 +5,8 @@ namespace balance
 
 const SEED: u64 = 1000
 const DEFAULT_COUNT: u64 = 100
+/// A typed question with a tiny answer and as much thinking as the reader ever finds in one.
+const BEST_TRICK: engine.Judged = engine.Judged { answer_step: 6, thinking_step: 50 }
 
 priv fn share(part: u64, whole: u64) -> f64 { part.to_f64() / std.f64.max(whole.to_f64(), 1.0) }
 
@@ -42,6 +44,7 @@ priv fn question_players(name: str) -> Option<[Player; 2]> {
         "always-largest" => .Some([.AlwaysLargest, hard])
         "always-dearest" => .Some([.AlwaysDearest, hard])
         "always-guard" => .Some([.AlwaysGuard, hard])
+        "writer-hard" => .Some([.Writer { policy: engine.Level.Hard.policy(), trick: BEST_TRICK }, hard])
         "reader-guesser" => .Some([planner(0.0), planner(1.0)])
         "reader-misreader" => .Some([planner(0.0), planner(3.0)])
         _ => .None

@@ -252,12 +252,12 @@ const RULE_COUNT: u64 = 8
 
 priv fn rule_at(index: u64) -> Rule {
     match index {
-        0 => Rule { heading: "MORE TOKENS WINS", color: GOLD, text: "Both sides send a prompt at the same time. The longer answer wins the clash and hits. The shorter one does nothing." }
+        0 => Rule { heading: "MORE TOKENS WINS", color: GOLD, text: "Both sides send a prompt at the same time. The longer answer hits, the shorter one does nothing. Guard stops half of a hit." }
         1 => Rule { heading: "GUESS THE LENGTH", color: SUN, text: "Nobody tells you how many tokens a prompt makes. Read it. A 9,000-word story is long. A short question can take a lot of thinking." }
-        2 => Rule { heading: "KEYS", color: SKY, text: "1 to 6 send a prompt. Q guards, W rests, E turns thinking mode on. You can also click. The second player has 7 to =, U, I and O." }
-        3 => Rule { heading: "ENERGY", color: GOLD, text: "The number at a prompt is the energy it needs, and longer answers need more. You get 1 each round." }
+        2 => Rule { heading: "KEYS", color: SKY, text: "1 to 6 send a prompt. Q guards, W rests, E thinks, R writes. You can also click. The second player has 7 to =, U, I and O." }
+        3 => Rule { heading: "ENERGY", color: GOLD, text: "The number at a prompt is the energy it needs, more for a longer answer. You get 1 each round, and 5 more when you rest." }
         4 => Rule { heading: "THINKING MODE", color: SKY, text: "Opens at 8 energy and costs 3 more. The model thinks four times as long and is wrong half as often. Best for puzzles, not for long texts." }
-        5 => Rule { heading: "GUARD AND REST", color: GUARD, text: "Guard stops half of a hit. Rest gives 5 more energy, but a hit then lands in full." }
+        5 => Rule { heading: "WRITE YOUR OWN", color: GLOW, text: "Against the computer, press R and write a prompt. It joins your queue. Once every 4 rounds, and never the same idea twice." }
         6 => Rule { heading: "CONTEXT IS HEALTH", color: DANGER, text: "Every hit fills the context window of the other model. When yours is full, you are out. At 40% left your Overclock skill turns on." }
         _ => Rule { heading: "HALLUCINATIONS", color: EMBER, text: "Hard prompts go wrong more often. A wrong answer still wins a clash by its length, but hits for only 40%." }
     }

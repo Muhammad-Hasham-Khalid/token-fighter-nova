@@ -46,6 +46,9 @@ pub fn prompt_region(side: u64, slot: u64) -> Region {
 /// How far above its place a prompt starts to fall.
 pub fn drop_height(slot: u64) -> i64 { prompt_region(0, slot).y - LANE_TOP - LANE_PADDING }
 
+/// The button to write a prompt, over the highest place of the queue.
+pub fn write_region(side: u64) -> Region { lane_row(side, 152, 32) }
+
 pub fn thinking_region(side: u64) -> Region { lane_row(side, 464, 32) }
 
 pub fn guard_region(side: u64) -> Region {

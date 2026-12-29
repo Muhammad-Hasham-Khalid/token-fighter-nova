@@ -14,10 +14,85 @@ body {
 }
 
 canvas {
+  /* Until main.js gives it a size. A phone widens the whole page for a picture that is too wide. */
+  max-width: 100%;
   touch-action: manipulation;
 }
 
 #problem {
   max-width: 32rem;
   padding: 1rem;
+}
+
+/* The same paper, ink and gold as the panels of the game. See web/theme.blood. */
+#writer {
+  box-sizing: border-box;
+  width: min(34rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  border: 3px solid #1b1726;
+  background: #fbf1da;
+  color: #1b1726;
+  box-shadow: 0 0 0 3px #f7c531;
+}
+
+#writer::backdrop {
+  background: rgb(27 23 38 / 55%);
+}
+
+#writer h2,
+#writer p {
+  margin: 0 0 0.5rem;
+}
+
+#writer h2 {
+  font-size: 1.25rem;
+}
+
+#writer input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.6rem;
+  border: 2px solid #1b1726;
+  border-radius: 0;
+  background: #fff;
+  color: inherit;
+  /* Under 16px an iPhone zooms into the page. */
+  font: inherit;
+}
+
+#writer #writer-note {
+  min-height: 1.5em;
+  margin-top: 0.5rem;
+}
+
+#writer .buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+#writer button {
+  padding: 0.5rem 1rem;
+  border: 2px solid #1b1726;
+  background: #d9c7a3;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#writer button[type="submit"] {
+  background: #f7c531;
+}
+
+/* A phone on its side: the keyboard takes the lower half. */
+@media (max-height: 30rem) {
+  #writer {
+    margin-top: 0.5rem;
+    padding: 0.75rem;
+  }
+
+  #writer-help {
+    display: none;
+  }
 }

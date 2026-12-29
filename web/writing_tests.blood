@@ -1,0 +1,81 @@
+namespace web
+
+/// A match against the computer at the first pick, with the text box open.
+priv fn writing_match() -> Game {
+    let g = computer_match(1, 1)
+    g.press(KEY_WRITE)
+    g
+}
+
+test "R and the button open the text box, and the clock waits until it closes" {
+    let g = writing_match()
+    assert g.is_writing
+    let clock = g.clock
+    run(mut g, PICK_SECONDS * 2.0)
+    g.press(key('1'))
+    assert g.screen == .Pick && g.clock == clock && g.picks[0].is_none()
+    g.press(KEY_ESCAPE)
+    assert !g.is_writing && g.screen == .Pick
+    let box = write_region(0)
+    g.tap(box.x + 5, box.y + 5)
+    assert g.is_writing
+}
+
+test "a written prompt lands on top of the queue, shows its words and can be sent" {
+    let g = writing_match()
+    assert g.write("  Write a 9,000-word story about a duck  ") == WRITING_ADDED && !g.is_writing
+    let side = g.before.sides[0]
+    let mine = side.queue[side.queued - 1]
+    assert side.queued == engine.START_PROMPTS + 1 && g.prompt_text(mine) == "Write a 9,000-word story about a duck"
+    g.bout.sides[0].energy = engine.MAX_ENERGY
+    g.press(key('6'))
+    run(mut g, 5.0)
+    assert g.scene is .Some(_)
+    let .Some(scene) = g.scene else { return }
+    let strike = scene.report.strikes[0]
+    assert strike.prompt == mine && strike.tokens > 2000.0 && g.prompt_text(strike.prompt).contains("duck")
+}
+
+test "the next prompt can be written four rounds later, and not with the same idea" {
+    let g = writing_match()
+    assert g.write("Is 7919 prime? yes or no") == WRITING_ADDED
+    for round in 2..=engine.WRITE_EVERY + 1 {
+        g.press(KEY_WRITE)
+        assert !g.is_writing
+        // The written prompt is on top of the queue, so each round uses the highest place.
+        g.bout.sides[0].energy = engine.MAX_ENERGY
+        g.bout.sides[0].hp = engine.fighter(0).hp
+        g.bout.sides[1].hp = engine.fighter(g.fighters[1]).hp
+        g.press(SIDE_KEYS[0][g.bout.sides[0].queued - 1])
+        while g.bout.round < round || g.screen != .Pick { g.advance(FRAME) }
+    }
+    g.press(KEY_WRITE)
+    assert g.is_writing && g.write("is 104,729 prime? Yes or no.") == WRITING_USED && g.is_writing
+    assert g.write("List every king of France") == WRITING_ADDED
+}
+
+test "nothing and only spaces are not a prompt, and a long text is cut at the limit" {
+    let g = writing_match()
+    assert g.write("") == WRITING_EMPTY && g.write("   ") == WRITING_EMPTY && g.is_writing
+    let long = ""
+    for _ in 0..200 { long.push("é") }
+    assert g.write(long) == WRITING_ADDED && g.written[0].len() == 2 * MOST_WRITTEN
+}
+
+test "nobody writes with two players or in a match of the computer" {
+    let two = local_match(1)
+    two.press(KEY_WRITE)
+    let watched = computer_match(1, 5)
+    watched.press(KEY_WRITE)
+    assert !two.is_writing && !watched.is_writing && two.write("hello") == WRITING_CLOSED
+}
+
+test "a text of any shape stays inside its two lines" {
+    let word = ""
+    for _ in 0..80 { word.push("W") }
+    for text in [word, "WWWWWWWW WWWWWWWW WWWWWWWW WWWWWWWW WWWWWWWW WWWWWWWW WWWWWWWW WWWWWWWW WWWWWWW", "a", "سلام دنیا", "🤖 🤖 🤖"] {
+        let lines = prompt_lines(text)
+        assert lines.len() >= 1 && lines.len() <= MOST_LINES
+        for line in lines { assert Font.Tiny.width(line) <= prompt_text_width() }
+    }
+}

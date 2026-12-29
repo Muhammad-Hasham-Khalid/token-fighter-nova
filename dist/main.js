@@ -1,6 +1,7 @@
 // Connects the browser to the game in nova.wasm: pixels, texts and sounds out, time, keys and taps in.
 // All rules, drawing and state live in the Blood code.
 import { createSound } from "./sound.js";
+import { createWriter } from "./writer.js";
 
 // The same codes as the KEY_ constants in web/game.blood.
 const SPECIAL_KEYS = { ArrowLeft: 1, ArrowRight: 2, ArrowUp: 3, ArrowDown: 4, Enter: 13, Escape: 27 };
@@ -19,6 +20,8 @@ const READING_FONT_FILE = "BarlowSemiCondensed-SemiBold.ttf";
 const TEXT_ROOM = 8192;
 /** The numbers before the characters of a text. See `Canvas.present_texts` in web/canvas.blood. */
 const TEXT_HEADER = 6;
+/** Room for a prompt of the player, in bytes: 80 characters of at most four. */
+const WORDS_ROOM = 320;
 
 const canvas = document.getElementById("screen");
 const problem = document.getElementById("problem");
@@ -40,13 +43,14 @@ function keyCode(event) {
  * browser then fits it smoothly. A window that nearly has the shape of the game is filled completely.
  */
 function fitCanvas(picture) {
-  const { innerWidth, innerHeight, devicePixelRatio } = window;
-  const scale = Math.min(innerWidth / picture.width, innerHeight / picture.height);
-  const step = Math.min(Math.max(Math.ceil(scale * (devicePixelRatio || 1)), 1), LARGEST_STEP);
+  // Not innerWidth, which grows on a phone when something is wider than the screen.
+  const { clientWidth, clientHeight } = document.documentElement;
+  const scale = Math.min(clientWidth / picture.width, clientHeight / picture.height);
+  const step = Math.min(Math.max(Math.ceil(scale * (window.devicePixelRatio || 1)), 1), LARGEST_STEP);
   canvas.width = picture.width * step;
   canvas.height = picture.height * step;
-  canvas.style.width = `${Math.min(innerWidth, picture.width * scale * MOST_STRETCH)}px`;
-  canvas.style.height = `${Math.min(innerHeight, picture.height * scale * MOST_STRETCH)}px`;
+  canvas.style.width = `${Math.min(clientWidth, picture.width * scale * MOST_STRETCH)}px`;
+  canvas.style.height = `${Math.min(clientHeight, picture.height * scale * MOST_STRETCH)}px`;
 }
 
 function toggleFullScreen() {
@@ -145,7 +149,8 @@ function start([game, atlas, hasReadingFont]) {
   // One piece of memory, first for the pictures and then for each frame.
   const address = game.blood_alloc(Math.max(count, atlasCount) * 4, 16) >>> 0;
   const textAddress = game.blood_alloc(TEXT_ROOM * 4, 16) >>> 0;
-  if (handle === 0n || address === 0 || textAddress === 0) throw new Error("The game could not get enough memory.");
+  const wordsAddress = game.blood_alloc(WORDS_ROOM, 16) >>> 0;
+  if (handle === 0n || address === 0 || textAddress === 0 || wordsAddress === 0) throw new Error("The game could not get enough memory.");
   new Uint8Array(game.memory.buffer, address, atlas.length).set(atlas);
   game.nova_load_atlas(handle, address, atlasCount);
   if (hasReadingFont) game.nova_use_sharp_text(handle);
@@ -164,13 +169,29 @@ function start([game, atlas, hasReadingFont]) {
     if (game.nova_wants_full_screen(handle)) toggleFullScreen();
   }
 
+  const writer = createWriter({
+    submit(words) {
+      const room = new Uint8Array(game.memory.buffer, wordsAddress, WORDS_ROOM);
+      const { written } = new TextEncoder().encodeInto(words, room);
+      return game.nova_write(handle, wordsAddress, written);
+    },
+    cancel: () => game.nova_stop_writing(handle),
+  });
+
+  function answerWriting() {
+    if (game.nova_is_writing(handle)) writer.open();
+  }
+
   window.addEventListener("keydown", (event) => {
+    // The keys belong to the text box while it is open.
+    if (game.nova_is_writing(handle)) return;
     const code = keyCode(event);
     if (code === undefined || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
     sound.unlock();
     game.nova_key(handle, code);
     answerFullScreen();
+    answerWriting();
   });
 
   canvas.addEventListener("pointerdown", (event) => {
@@ -181,6 +202,9 @@ function start([game, atlas, hasReadingFont]) {
     game.nova_tap(handle, x, y);
     answerFullScreen();
   });
+
+  // Not at pointerdown, because an iPhone only shows its keyboard after a whole tap.
+  canvas.addEventListener("click", answerWriting);
 
   function keepProgress() {
     const xp = game.nova_xp(handle);

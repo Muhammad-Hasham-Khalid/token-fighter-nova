@@ -107,14 +107,40 @@ pub fn Pick.slot(pick: Pick) -> Option<u64> {
     }
 }
 
+/// A prompt with this template was typed by the player. `variant` and `thing` are then the steps of its
+/// tokens, as `judge` gives them. Only the screen knows its words.
+const WRITTEN: u64 = 1000000
+/// Nobody can say how open the length of any text is, so it counts as half open.
+const WRITTEN_FREEDOM: f64 = 0.4
+/// With this many tokens a typed prompt counts as hard.
+const HARD_TOKENS: f64 = 3000.0
+
+pub fn Judged.prompt(judged: Judged) -> Prompt { Prompt { template: WRITTEN, variant: judged.answer_step, thing: judged.thinking_step } }
+
+pub fn Prompt.is_written(p: Prompt) -> bool { p.template == WRITTEN }
+
+priv fn Prompt.written_card(p: Prompt) -> Card {
+    let answer = step_tokens(p.variant)
+    let thinking = step_tokens(p.thing)
+    Card { is_hard: answer + thinking >= HARD_TOKENS, freedom: WRITTEN_FREEDOM, answer, thinking }
+}
+
 pub fn Prompt.card(p: Prompt) -> Card {
+    if p.is_written() { return p.written_card() }
     let size = template_variant(p.template, p.variant)
     let shape = template(p.template)
     let thing = template_thing(p.template, p.thing).size
     Card { is_hard: shape.is_hard, freedom: shape.freedom, answer: size.answer * thing, thinking: size.thinking * thing }
 }
 
-/// The full text of a prompt.
+/// What the energy of a prompt is based on. Whoever writes one could always ask a short question with
+/// much to think about, so there the thinking counts too.
+pub fn Prompt.priced_card(p: Prompt) -> Card {
+    let card = p.card()
+    if p.is_written() { Card { answer: card.answer + card.thinking, ..card } } else { card }
+}
+
+/// The full text of a prompt that dropped.
 pub fn Prompt.text(p: Prompt) -> str {
     let size = template_variant(p.template, p.variant)
     template(p.template).prompt.replace("{count}", size.count).replace("{thing}", template_thing(p.template, p.thing).text)

@@ -10,6 +10,8 @@ pub enum Player {
     /// The prompt that needs the most energy, for a player who believes the price tag.
     AlwaysDearest
     AlwaysGuard
+    /// Plays like `policy` and writes the best trick question it can as often as it can.
+    Writer { policy: engine.Policy, trick: engine.Judged }
 }
 
 /// Both sides of the fighter test: reads prompts well, but not perfectly.
@@ -76,6 +78,7 @@ priv fn Player.pick(p: Player, m: engine.Match, side: u64, seen: engine.History)
         .AlwaysLargest => largest_pick(m.sides[side])
         .AlwaysDearest => dearest_pick(m.sides[side])
         .AlwaysGuard => .Guard
+        .Writer { policy, .. } => engine.policy_pick(m, side, policy, seen)
     }
 }
 
@@ -96,6 +99,7 @@ pub fn play_many(players: [Player; 2], fighters: [u64; 2], first_seed: u64, coun
         let m = engine.Match.new(first_seed + number, fighters)
         let seen: [engine.History; 2] = [engine.History.new(), engine.History.new()]
         while m.outcome == .Playing {
+            for side in 0u64..2 { if players[side] is .Writer { policy: _, trick } { m.write(side, trick) } }
             let picks: [engine.Pick; 2] = [players[0].pick(m, 0, seen[1]), players[1].pick(m, 1, seen[0])]
             let report = m.resolve(picks)
             for side in 0..2 {
