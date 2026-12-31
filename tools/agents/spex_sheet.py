@@ -71,23 +71,39 @@ def pixels(a,scale,w,h,feet,at):
         i=j
     out=np.zeros((h,w,4),'uint8'); out[solid,:3]=np.array(PAL)[i[solid]]; out[solid,3]=255; return Image.fromarray(out,'RGBA')
 
-def bare(a,face,skin):
-    """Clears the glasses and the brows. They come back as single pixels, because scaling makes a dark bar of them."""
-    b=a.copy(); m=area(a.shape,face,1.2)[...,None]; b[...,:3]=b[...,:3]*(1-m)+np.array(skin)*m; return b
-GLASSES={'near':("..bbb...bb..","............","kkkkkkkkkkkk","..kseskkesk.","..ksssk.ksk.","...kkk...k.."),
-         'wide':("...bbb...bbb..","..............","kkkkkkkkkkkkkk","..kseskkksesk.","..ksssk.ksssk.","...kkk...kkk..")}
-INK={'b':(36,36,46),'k':(11,11,18),'s':(246,196,156),'e':(60,34,22)}
-def wear(im,at,kind,turn=0):
-    """at: the middle of the near lens"""
-    for y,row in enumerate(GLASSES[kind]):
-        for x,c in enumerate(row):
-            if c in INK: im.putpixel((round(at[0])+x-4,round(at[1]+turn*(x-4))+y-3),INK[c]+(255,))
-    return im
+def box(m,f): return np.asarray(Image.fromarray(m.astype('uint8')).filter(f)).astype(float)
+def ink(a,*but):
+    """The thin ink lines of the sheet get thicker, or they are gone at the size of the game. Not in the face."""
+    v=a[...,:3].max(-1); v=np.where(a[...,3]>128,v,255); full=box(box(v,ImageFilter.MaxFilter(7)),ImageFilter.MinFilter(7)); line=(full-v>62)&(v<62)&(a[...,3]>128)
+    m=box(line*255,ImageFilter.MaxFilter(3))/255*(a[...,3]>128)
+    m=np.where((a[...,0]-a[...,1]>80)&(a[...,2]>a[...,1]),m*.25,m)      # the pink stripes stay
+    for p in but: m=m*(1-area(a.shape,p))
+    b=a.copy(); b[...,:3]=b[...,:3]*(1-m[...,None])+np.array([9,9,15.])*m[...,None]; return b
+SKIN=[tuple(int(c[i:i+2],16) for i in(0,2,4)) for c in '0b0b12 17171f 2a1a1c 4c2c24 7a4a34 a86c4c c98a62 e2a478 f4bc90 fcd0a8 8c1c2a c8303c e2584e fff2e4 24242e'.split()]
+FACE_NEAR=[(152,52),(158,42),(178,41),(184,48),(190,56),(191,70),(188,80),(176,91),(168,91),(158,80),(153,68)]
+FACE_WIDE=[(182,76),(190,63),(204,59),(217,62),(221,78),(225,82),(222,92),(218,98),(212,111),(203,115),(190,108),(181,98),(178,86)]
+def face(a,poly,eye,lift=1.0):
+    """Her face from the sheet, at the size of the game, made once. eye: the place that later goes to the eyes. Returns the picture and where the eyes are in it."""
+    v=a[...,:3].max(-1); m=box((v<70)*255,ImageFilter.MaxFilter(3))/255*area(a.shape,poly,.1)      # frames and brows a little stronger
+    b=a.copy(); b[...,:3]=b[...,:3]*(1-.4*m[...,None])+np.array([16,10,14.])*.4*m[...,None]
+    n=6; w,h=40,44; best=None
+    for ox in(0,1/3,2/3):
+        for oy in(0,1/3,2/3):
+            Y,X=np.mgrid[0:h*n,0:w*n].astype(float); X=((X+.5)/n-20-ox)*3+eye[0]-.5; Y=((Y+.5)/n-20-oy)*3+eye[1]-.5
+            o=sample(b,X,Y)[...,:3].reshape(h,n,w,n,3).mean((1,3)); k=sample(np.dstack([np.zeros(a.shape[:2]+(3,)),area(a.shape,poly,.1)*255]),X,Y)[...,3].reshape(h,n,w,n).mean((1,3))/255
+            z=o[14:24,10:30].max(-1).std()
+            if best is None or z>best[0]: best=(z,o,k)
+    _,o,k=best; o=np.clip((o-128)*1.15+138,0,255); P=lab(np.array(SKIN)); i=((lab(o)[:,:,None]-P)**2).sum(-1).argmin(-1)
+    out=np.zeros((h,w,4),'uint8'); out[k>.5,:3]=np.array(SKIN)[i[k>.5]]; out[k>.5,3]=255; return Image.fromarray(out,'RGBA')
+def wear(im,at,f): im.alpha_composite(f,(round(at[0])-20,round(at[1])-20)); return outline(im)
+def outline(im):
+    a=np.asarray(im).copy(); s=a[...,3]>0; p=np.pad(s,1); near=(p[:-2,1:-1]|p[2:,1:-1]|p[1:-1,:-2]|p[1:-1,2:])&~s; a[near]=(9,9,15,255); return Image.fromarray(a,'RGBA')
 def clothes(a,top):
     """Black cloth a little lighter, because the street of the game is dark."""
     v=a[...,:3].max(-1); grey=(v-a[...,:3].min(-1)<22)&(v<100)&(v>16); y=np.arange(a.shape[0])[:,None]
-    b=a.copy(); k=(grey*smooth(top,top+20,y))[...,None]; b[...,:3]=b[...,:3]*(1-k)+(b[...,:3]*1.12+np.array([5,5,13.]))*k; return b
+    b=a.copy(); k=(grey*smooth(top,top+20,y))[...,None]; b[...,:3]=b[...,:3]*(1-k)+(b[...,:3]*1.3+np.array([9,9,18.]))*k; return b
 
+gr0=cut(1,1); gr0[82:92,219:225,:3]=(250,205,165)
 # ---- standing: the three-quarter pose, turned to her opponent, with each glove on its own hand
 def recolour(a,m,to):
     v=a[...,:3].max(-1); mn=a[...,:3].min(-1); hue_gold=(a[...,0]>a[...,2]+25)&(a[...,1]>a[...,2]+12); pink=(a[...,0]-a[...,1]>70)&(a[...,2]>a[...,1]+15); dark=(v<95)
@@ -95,13 +111,15 @@ def recolour(a,m,to):
     if to=='pink': k=m*dark*~hue_gold; t=np.clip(v/70,0,1)[...,None]; c=np.where(v[...,None]<14,np.array([30,6,20.]),np.array([150,16,76.])*(1-t)+np.array([255,70,132.])*t)
     else: k=m*pink; t=np.clip((v-90)/165,0,1)[...,None]; c=np.array([12,12,18.])*(1-t)+np.array([58,58,72.])*t
     o[...,:3]=a[...,:3]*(1-k[...,None])+c*k[...,None]; return o
-tq=clothes(bare(cut(1,0),[(153,57),(166,54),(176,52),(187,53),(188,60),(188,70),(172,73),(157,73),(154,66)],(236,176,136)),108); sh=tq.shape
+tq=ink(clothes(cut(1,0),108),FACE_NEAR,[(212,222),(250,222),(252,282),(212,282)]); sh=tq.shape
 tq=masked(tq,1-area(sh,[(136,50),(149,50),(152,60),(153,70),(156,80),(160,90),(158,98),(136,98)]))
 tq=recolour(tq,area(sh,[(116,196),(150,186),(176,190),(176,212),(150,224),(116,222)]),'pink')
 tq=recolour(tq,area(sh,[(244,248),(280,248),(280,312),(244,312)]),'black')
+NEAR=face(cut(1,0)[:,::-1],[(379-x,y) for x,y in FACE_NEAR],(379-172,64))
+WIDE=face(gr0,FACE_WIDE,(203,85))
 tq=tq[:,::-1]                       # x -> 379-x
 # ---- the power punch, with the head of the pose that looks to the right
-pu=clothes(cut(0,1),112); gr=bare(cut(1,1),[(182,76),(194,70),(206,70),(218,73),(219,80),(219,92),(213,95),(190,95),(183,92)],(246,190,146)); gr[104:114,172:177,:3]=12; sp=pu.shape
+pu=ink(clothes(cut(0,1),112),[(208,218),(270,218),(270,290),(208,290)]); gr=cut(1,1); gr[104:114,172:177,:3]=12; gr[82:92,219:225,3]=0; sp=pu.shape
 hair=area(sp,[(90,0),(245,0),(245,99),(236,98),(224,93),(212,90),(195,87),(182,92),(172,99),(160,97),(158,112),(150,113),(140,113),(133,110),(128,101),(116,102),(90,100)])
 body=masked(pu,1-hair); wisp=area(sp,[(221,139),(246,139),(246,168),(228,160)]); body=masked(body,1-wisp)
 head=masked(gr,area(gr.shape,[(50,10),(250,10),(250,96),(231,100),(212,110),(206,116),(203,124),(182,124),(175,112),(167,117),(150,125),(130,131),(112,142),(100,149),(50,150)]))
@@ -169,12 +187,12 @@ def pose(px=0,py=0,pelvis=0,chest=0,head=0,hair=0,flap=0,lx=0,ly=0,lheel=0,rx=0,
         U=Bone(a0,(sh[0]+4,sh[1]-2),up-angle(a0,e0),k); e=U(e0); V=Bone(e0,e,fore-angle(e0,w0),k); w=V(w0)
         M=Bone((240,122),w,fore,.74)
         L=[(*V(FORE[:2]),FORE[2]),(*M(HAND[:2]),HAND[2]),(*U(SLEEVE[:2]),SLEEVE[2])]
-    return [H_,B]+L+[G],Hd((144,78)),pelvis+chest*.35+head
+    return [H_,B]+L+[G],Hd((153,77)),pelvis+chest*.35+head
 def shrink(o):
     """from the fine picture to the sprite's own pixels and colours"""
     h,w=o.shape[0]//SUB,o.shape[1]//SUB; return pixels(o,1/SUB,w,h,(0,0),(0,0))
 def frame(p,w=240,h=210,feet=(110,204),at=(182,556),scale=1/3):
-    L,eye,tilt=pose(**p); im=shrink(draw(L,w,h,feet,at,scale)); return wear(im,((eye[0]-at[0])*scale+feet[0],(eye[1]-at[1])*scale+feet[1]),'wide',.04+np.sin(np.radians(tilt)))
+    L,eye,tilt=pose(**p); im=shrink(draw(L,w,h,feet,at,scale)); return wear(im,((eye[0]-at[0])*scale+feet[0],(eye[1]-at[1])*scale+feet[1]),WIDE)
 BODY1=points(masked(body2,1-area(sp,[(200,84),(250,84),(250,108),(212,112),(203,106)])))
 BODY0,FL0=BODY,FLAP
 FL1=smooth(205,250,BODY1[0])*smooth(140,165,BODY1[1])*(BODY1[1]<215)
@@ -212,7 +230,7 @@ att=[fr(punch_at(t)) for t in PT]
 # ---- standing: one still sprite from the sheet, moved by whole pixels, so that nothing flickers
 def place(p,feet,at): return (p[0]-at[0])/3+feet[0],(p[1]-at[1])/3+feet[1]
 W,H,F=240,210,(110,204); at=(379-215,552)
-still=np.asarray(wear(pixels(tq,1/3,W,H,F,at),place((379-177,63),F,at),'near'))
+still=np.asarray(wear(pixels(tq,1/3,W,H,F,at),place((379-172,64),F,at),NEAR))
 def standing(t):
     Y,X=np.mgrid[0:H,0:W].astype(float); w=2*np.pi*t
     hipy,shy,neck=F[1]-118,F[1]-150,F[1]-158
