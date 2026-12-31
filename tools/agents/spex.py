@@ -1,4 +1,4 @@
-"""Spex: all her moves. The game does not use them yet."""
+"""Spex: all her moves, after her character sheet. The game does not use them yet."""
 from rig import *
 NAVY=("#24397f","#4a66bd","#14245c"); ND=("#1b2c68","#304a96","#101b47")
 PINK=("#ff2e74","#ff7aa6","#b91a50"); BLACK=("#2b2b33","#474754","#17171c"); BD=("#212128","#33333d","#121216")
@@ -25,13 +25,23 @@ def sleeve(a,s,e,h,tones,pt):
     a.line((s[0]-.4,s[1]),(e[0]-.4,e[1]),pt[0],1,m)
     d=(e[0]+(h[0]-e[0])*.46,e[1]+(h[1]-e[1])*.46); a.tube([c,d],[6,5.6],pt,dark=1)
 
-def tail(a,h,tilt,sway):
-    f=around(h,tilt); r=f(-6.2,-7); x,y=r
-    pts=[(x+1,y-3),(x-5-sway*.2,y-3.4),(x-10-sway*.55,y+3),(x-10-sway*.8,y+11),(x-14-sway*1.1,y+19),(x-12-sway*1.3,y+29),(x-9-sway*1.35,y+34),(x-7.5-sway*1.1,y+26),(x-4-sway*.75,y+18),(x-4.5-sway*.45,y+9),(x+1,y+3)]
-    m=a.poly(pts,HAIR,smooth=True,dark=2)
-    for u,c in ((0,"#4c4c70"),(3,HAIR[1])):
-        q=curve([(x-3-u,y-1),(x-7-u*.5-sway*.6,y+5),(x-7-u*.6-sway*.8,y+13),(x-10-u*.5-sway*1.1,y+21),(x-9.4-sway*1.3,y+30)],False,6)
-        for s,t in zip(q,q[1:]): a.line(s,t,c,1,m)
+def tail(a,h,tilt,sway,lift=0,flat=False):
+    """Long loose waves from a high ponytail. sway sends them back, lift raises the ends."""
+    x,y=around(h,tilt)(-6.2,-7)
+    bend=math.radians(sway*2.6+lift*1.6)                       # how far the ends turn from hanging to flying back
+    if flat: bend=math.radians(174)                            # on the floor, away from her head
+    line=[(x-(1 if flat else 7.5),y,0.)]
+    for i in range(40):
+        g=bend*min(1,(i+1)/(4 if flat else 13)); p=line[-1]; line.append((p[0]-math.sin(g),p[1]+math.cos(g),g))
+    def at(u,v):
+        px,py,g=line[min(max(round(v),0),40)]; w=u+7.5; e=v-min(max(round(v),0),40)
+        return px+w*math.cos(g)-e*math.sin(g), py+w*math.sin(g)+e*math.cos(g)
+    back=[(-4,-3.6),(-9.4,-.6),(-11.8,4.6),(-10.4,9.4),(-13.6,14),(-12.6,19),(-15.6,23.6),(-13.6,28),(-15.4,33.4)]
+    front=[(-10.6,31),(-9.4,34.6),(-7.6,28.6),(-4.4,27),(-5.4,21.6),(-2.6,17),(-4.4,11),(-2.4,5),(1,3),(1,-3)]
+    m=a.poly([at(*p) for p in back+front],HAIR,smooth=True,dark=2)
+    for d,c in ((-6.4,"#4c4c70"),(-9.6,HAIR[1]),(-3.4,HAIR[1])):
+        q=curve([at(d+1.7*math.sin(v/4.2),v) for v in range(1,31,3)],False,3)
+        for s_,t_ in zip(q,q[1:]): a.line(s_,t_,c,1,m)
 
 # Thin cat-eye spectacles: K is the frame, the bridge and the arm to the ear, l clear glass over skin, g its glint.
 GLASSES=("K.........K.",
@@ -53,7 +63,7 @@ def draw(p):
     if p.get("under"): p["under"](a)
     T=b.torso; n=b.neck; tilt=p.get("tilt",0)
     head=(n[0]+1.4+b.up[0]*8,n[1]-9.4); f=around(head,tilt)
-    tail(a,head,tilt,p.get("sway",0))
+    tail(a,head,tilt,p.get("sway",0),p.get("lift",0),p.get("flat"))
     s=T(2.8,.92); e,h=joint(s,p["far"],12.5,12.5,p.get("fb",1))
     if not p.get("far_front"): sleeve(a,s,e,h,ND,PINK); glove(a,h,e,PINK)
     for foot,off,tr,far in ((p["foot_far"],3,BD,True),(p["foot"],-2.4,BLACK,False)):
@@ -69,20 +79,24 @@ def draw(p):
     a.poly([T(-5.6,.14),T(5.9,.16),T(6.4,.02),T(-6.4,0)],BELT,dark=1); a.dot(*T(3,.09),GOLD); a.dot(*T(4,.09),GOLD); a.dot(*T(3,.05),GD)
     for r,c in ((3.2,"#17171c"),(2,"#3a3a46")): a.tube([T(6.4,-.06)]*2,[r*2,r*2],(c,),dark=0)
     a.dot(*T(6.4,-.2),GOLD); a.dot(*T(8.4,-.12),GOLD)
-    # cropped bomber
-    m=a.poly([T(-7,.88),T(-2.4,1.02),T(3.4,1.02),T(6.4,.9),T(8.2,.66),T(6.8,.42),T(-6.2,.38),T(-7.6,.62)],NAVY,smooth=True,dark=3)
-    a.poly([T(2.6,1.02),T(5.6,.96),T(6.4,.66),T(5.4,.44),T(3.4,.44)],BLACK,dark=0)
-    a.line(T(2.4,.98),T(3.6,.46),NAVY[1],1,m)
-    a.poly([T(-6.4,.46),T(4,.48),T(3.9,.38),T(-6,.35)],PINK,dark=2)
-    a.poly([T(-3.4,1.1),T(2.2,1.08),T(3.2,.94),T(-3.8,.98)],PINK,dark=1)
+    # cropped bomber, worn open: the front side hangs or flies past the black top
+    fl=p.get("flare",0)
+    a.poly([T(4.4,1.0),T(6.6,.88),T(8.4+fl*.6,.62),T(8+fl,.36-fl*.004),T(5.4+fl*.5,.32)],ND,dark=0)
+    a.line(T(8+fl,.38-fl*.004),T(5.4+fl*.5,.33),PINK[0],2)
+    if fl: a.poly([T(5.6,.62),T(6+fl*.62,.44),T(5.2+fl*.5,.37),T(5,.4)],PINK,dark=0)
+    m=a.poly([T(-7,.88),T(-2.4,1.02),T(.6,1.02),T(.2,.8),T(-.6,.6),T(-1.4,.38),T(-6.2,.38),T(-7.6,.62)],NAVY,smooth=True,dark=3)
+    a.line(T(.8,.98),T(-.9,.42),"#d9c9a0")
+    a.poly([T(-6.4,.46),T(-1.2,.47),T(-1.6,.36),T(-6,.35)],PINK,dark=1)
+    a.poly([T(-3.4,1.1),T(1.2,1.1),T(1.4,.9),T(-.4,.86),T(-3.8,.98)],PINK,dark=1)
+    a.line(T(5,1.02),T(6,.84),PINK[0])
     # receipt printer on the near hip
-    a.poly([T(-6.4,.04),T(-.8,.05),T(-.8,-.2),T(-6.4,-.21)],("#4a4a58","#6a6a7c","#30303a"),dark=1)
-    a.poly([T(-5.4,-.1),T(-1.8,-.09),T(-1.9,-.42),T(-5.2,-.44)],("#f6f4ec",),dark=0)
-    a.line(T(-4.4,-.24),T(-2.8,-.24),"#8c8c98"); a.line(T(-4.4,-.33),T(-3.4,-.33),"#8c8c98")
+    a.poly([T(-5.6,.16),T(-2.4,.17),T(-2.4,0),T(-5.6,0)],("#f6f4ec",),dark=0)
+    a.poly([T(-6.6,.06),T(-1,.07),T(-1,-.15),T(-6.6,-.16)],("#4a4a58","#6a6a7c","#30303a"),dark=1); a.dot(*T(-2,-.06),GOLD)
     face(a,head,tilt,SKIN[0],SKIN[2],"#1e1c28","#1e1c28","#d8203c","#9c1430",p.get("mood","calm"))
     # hair pulled up and back
     a.poly([f(-6.4,4),f(-7.4,-1),f(-6.6,-6.4),f(-2,-9.2),f(2.6,-8.8),f(6,-6),f(6,-3.8),f(2.6,-5.6),f(-1.4,-4.6),f(-3.6,-1.4),f(-4,3)],HAIR,smooth=True,dark=1)
     a.line(f(-4.6,-5),f(1,-7.4),HAIR[1]); a.line(f(-5.4,-2),f(-1.6,-6),"#4c4c70")
+    for v in range(7): a.dot(*f(-3.4+(v in (2,3,4)),-2+v),HAIR[0])            # a loose lock by the ear
     a.tube([f(-5.6,-7.4),f(-7.4,-6.2)],[4,4],("#2f8fd0","#7cc6f2","#1f659a"),dark=1)
     if not p.get("bare"): glasses(a,head,tilt,p.get("mood","calm"),p.get("slip",0))
     for u,v in ((-4,3),(-5,4),(-5,5),(-4,6),(-3,5),(-3,4)): a.dot(*f(u,v),GOLD if v<5 else GD)
@@ -105,51 +119,62 @@ def idle(n=8):
     return o
 
 def attack():
+    """The sheet's punch: feet wide, weight and head back over the rear leg, one straight arm, the black fist at her chin."""
     P=[
-     dict(hip=(-3,-39),neck=(-3,-61),bow=2,hips=.2,shoulders=0,foot=(-13,0),foot_far=(13,0),near=(10,-60),nb=1,far=(16,-65),fb=1,far_front=True,sway=0),
-     dict(hip=(-9,-35),neck=(-13,-56),bow=2.6,hips=.3,shoulders=.35,foot=(-18,0),foot_far=(13,0,-8),near=(2,-59),nb=1,far=(-7,-50),fb=1,sway=-5,tilt=0),
-     dict(hip=(4,-34),neck=(8,-55),bow=3,hips=-.1,shoulders=.1,foot=(-20,-1.2,8),foot_far=(21,0),near=(21,-58),nb=1,far=(28,-56),fb=1,sway=10,far_front=True,tilt=0),
-     dict(hip=(11,-30),neck=(20,-50),bow=1.4,hips=-.2,shoulders=.3,foot=(-24,-1.8,12),foot_far=(29,0),near=(33,-54),nb=1,far=(50,-50),fb=1,sway=16,far_front=True,tilt=0,fx=burst((59,-50),17,HOT)),
-     dict(hip=(10,-31),neck=(17,-51),bow=1.4,hips=-.2,shoulders=.25,foot=(-22,-1.5,10),foot_far=(28,0),near=(30,-55),nb=1,far=(46,-51),fb=1,sway=10,far_front=True,tilt=0),
-     dict(hip=(0,-39),neck=(2,-61),bow=2,hips=.2,shoulders=-.1,foot=(-12,0),foot_far=(15,0),near=(-6,-46),nb=1,far=(20,-60),fb=1,far_front=True,sway=2),
+     dict(hip=(-2,-39),neck=(-4,-61),bow=2,hips=.2,foot=(-13,0),foot_far=(12,0),near=(7,-61),nb=1,far=(14,-62),fb=1,far_front=True,sway=0),
+     dict(hip=(-4,-36),neck=(-9,-57),bow=2.6,hips=.3,shoulders=.2,foot=(-17,0),foot_far=(14,0),near=(3,-59),nb=1,far=(2,-49),fb=1,sway=-4),
+     dict(hip=(5,-35),neck=(0,-57),bow=3,hips=.1,shoulders=0,foot=(-20,0),foot_far=(27,0),near=(11,-59),nb=1,far=(20,-59),fb=1,sway=7,far_front=True,flare=4),
+     dict(hip=(11,-33),neck=(4,-54.5),bow=3,hips=.16,shoulders=-.2,foot=(-20,0),foot_far=(39,0,-4),near=(15,-57),nb=1,far=(32,-57),fb=1,sway=14,lift=9,far_front=True,flare=11,fx=burst((42,-57),17,HOT)),
+     dict(hip=(11,-33),neck=(4.6,-54.5),bow=3,hips=.16,shoulders=-.2,foot=(-20,0),foot_far=(39,0,-4),near=(15.6,-57),nb=1,far=(32,-56),fb=1,sway=8,lift=3,far_front=True,flare=7),
+     dict(hip=(0,-39),neck=(-1,-61),bow=2,hips=.2,shoulders=-.1,foot=(-12,0),foot_far=(17,0),near=(-8,-45),nb=1,far=(17,-60),fb=1,far_front=True,sway=2,flare=2),
     ]
     return [draw(p) for p in P]
 
-def ftrail(c,r,a0,a1): return swoosh(c,r,a0,a1,("#ffffff","#ff9dbd","#ff2e74"),9)
-def cable(hand,anchor):
+def handle(hand,to,tip=None):
+    """The grapple: a dark grip in her pink fist, with gold ends, and the cable that leaves it."""
     def paint(a):
-        h=a.tf(hand); t=a.turn; a.turn=(0,(0,0),(0,0))
-        for x,c in ((0,"#0a0a12"),(1,"#4a4a5c")): a.line((h[0]+x,h[1]),(anchor[0]+x,anchor[1]),c)
-        for u in (.25,.5,.75): a.dot(h[0]+(anchor[0]-h[0])*u,h[1]+(anchor[1]-h[1])*u,GOLD)
+        h=a.tf(hand); t=a.turn; a.turn=(0,(0,0),(0,0)); d=math.hypot(to[0]-h[0],to[1]-h[1]); u=((to[0]-h[0])/d,(to[1]-h[1])/d)
+        e=(h[0]+u[0]*8,h[1]+u[1]*8)
+        a.line(e,to,"#17171c",2); a.line((e[0]+1,e[1]),(to[0]+1,to[1]),"#5a5a70")
+        a.tube([(h[0]-u[0]*4,h[1]-u[1]*4),e],[3.6,3.2],("#2b2b33","#5a5a70","#17171c"),dark=1); a.dot(*e,GOLD); a.dot(e[0],e[1]+1,GD); a.dot(h[0]-u[0]*4,h[1]-u[1]*4,GOLD)
+        if tip:
+            for g in (-.6,.6): a.line(to,(to[0]-7*math.cos(math.atan2(u[1],u[0])+g),to[1]-7*math.sin(math.atan2(u[1],u[0])+g)),GOLD,1)
         a.turn=t
     return paint
+
 def crate(a):
-    a.poly([(-22,-22),(8,-22),(8,0),(-22,0)],("#a9743f","#c99257","#7a4f28"),dark=2)
-    a.line((-22,-15),(8,-15),"#7a4f28"); a.line((-22,-8),(8,-8),"#7a4f28"); a.line((-19,-20),(-19,-2),"#6a4322",2); a.line((4,-20),(4,-2),"#6a4322",2)
-    a.poly([(-13,-13),(-4,-13),(-4,-5),(-13,-5)],("#f3ead2",)); a.line((-11,-11),(-6,-11),"#8c7a5c"); a.line((-11,-8),(-8,-8),"#8c7a5c")
+    a.poly([(-26,-23),(8,-23),(8,0),(-26,0)],("#b98a55","#d6ab74","#8a6236"),dark=2)
+    for y in (-17,-11,-5): a.line((-23,y),(6,y),"#8a6236")
+    a.poly([(-26,-23),(8,-23),(8,-19.6),(-26,-19.6)],("#c99a63","#e0b980","#8a6236"),dark=1); a.poly([(-26,-3.4),(8,-3.4),(8,0),(-26,0)],("#c99a63","#d6ab74","#8a6236"),dark=1)
+    for x in (-26,-11): a.poly([(x,-23),(x+4,-23),(x+4,0),(x,0)],("#c99a63","#e0b980","#8a6236"),dark=1)
+    for x in (-24,-9):
+        for y in (-21,-2): a.dot(x,y,"#5a3f20")
+
 def specs_on_floor(x,y,g=0): return lambda a: a.stamp(("KKKK.KKKK","K..KKK..K","K..K.K..K",".KK...KK."),{"K":"#0c0c12"},(x,y),g,4.5,2)
 
 def walk():
     o=[]
     for i in range(8):
-        t=i/8; w=math.sin(t*math.tau); bob=abs(math.cos(t*math.tau))*1.4
-        o.append(draw(dict(hip=(0,-42+bob),neck=(2,-65+bob),bow=1.8,hips=.16*w,shoulders=-.16*w,foot=stride(t,14),foot_far=stride(t+.5,14),
-            near=(3-11*w,-46+bob),nb=1 if w>0 else -1,far=(7+11*w,-47+bob),fb=-1,sway=5+1.5*w)))
+        t=i/8; w=math.cos(t*math.tau); bob=abs(w)*1.6-.4
+        o.append(draw(dict(hip=(0,-42.4+bob),neck=(1,-65.4+bob),bow=1.8,hips=.2*math.sin(t*math.tau),shoulders=-.16*math.sin(t*math.tau),foot=stride(t,12),foot_far=stride(t+.5,12),
+            near=(-2-9*w,-41.6+bob+abs(w)),nb=1,far=(6+9*w,-41.6+bob+abs(w)),fb=1,sway=4+math.sin(t*2*math.tau),flare=1.5)))
     return o
 
-def swing():
-    hang=dict(hip=(0,-42),neck=(0,-65),bow=2,near=(-14,-50),nb=1,far=(10,-88),fb=1)
-    top=(26,-154)
-    def fly(g,dx,dy,**k): return dict(hang,turn=(g,(10,-88),(dx,dy)),under=cable((10,-88),top),**k)
+def grapple():
+    """The sheet's grapple: a flying diagonal, pink hand high on the handle, black arm far back, one knee bent, one long leg."""
+    up=(104,-150)
+    def fly(g,dx,dy,**k):
+        d=dict(hip=(0,-42),neck=(0,-65),bow=2,hips=.1,shoulders=-.2,far=(25.4,-73.5),fb=1,near=(-27,-60),nb=1,foot=(-13,-23,64),foot_far=(9,1,14),flare=8,turn=(g,(0,-52),(dx,dy)))
+        d.update(k); return dict(d,under=handle(d["far"],up))
     P=[
-     dict(hip=(-3,-40),neck=(-1,-62),bow=2,hips=.2,foot=(-11,0),foot_far=(13,0),near=(-8,-44),nb=1,far=(11,-42),fb=-1,sway=0,over=lambda a:a.line((11,-41),(16,-30),"#4a4a5c")),
-     dict(hip=(-4,-40),neck=(-5,-63),bow=3,foot=(-13,0),foot_far=(11,0),near=(-10,-46),nb=1,far=(10,-85),fb=1,sway=-2,under=cable((10,-86),top)),
-     fly(26,-34,-14,foot=(-8,-8,30),foot_far=(2,-14,20),sway=-6),
-     fly(8,-14,-4,foot=(2,-16,10),foot_far=(12,-22,0),sway=6),
-     fly(-22,10,-6,foot=(10,-24,-10),foot_far=(30,-26,-60),sway=13,fx=ftrail((26,-140),92,110,72)),
-     fly(-38,22,-12,foot=(14,-26,-20),foot_far=(35,-36,-84),sway=17,fx=both(ftrail((26,-140),88,100,38),burst((76,-73),17,HOT,False))),
-     dict(hip=(10,-52),neck=(14,-74),bow=2,foot=(2,-14,20),foot_far=(20,-18),near=(-4,-66),nb=1,far=(32,-82),fb=1,sway=8),
-     dict(hip=(8,-29),neck=(16,-49),bow=1,foot=(-5,0),foot_far=(21,0),near=(0,-40),nb=1,far=(34,-56),fb=1,far_front=True,sway=-3),
+     dict(hip=(-3,-39),neck=(-2,-61),bow=2,hips=.2,foot=(-12,0),foot_far=(13,0),near=(-9,-44),nb=1,far=(12,-44),fb=1,far_front=True,sway=0,props=handle((12,-44),(22,-50))),
+     dict(hip=(-5,-38),neck=(-8,-60),bow=3,hips=.2,shoulders=-.3,foot=(-15,0),foot_far=(13,0),near=(-20,-42),nb=1,far=(14,-72),fb=1,sway=1,flare=3,under=handle((14,-72),(66,-116),True)),
+     fly(4,-16,-14,foot=(-10,-6,40),foot_far=(8,-6,20),sway=8,lift=4),
+     fly(-12,-2,-29,sway=17,lift=22),
+     fly(-24,12,-32,sway=22,lift=32),
+     fly(-28,24,-28,sway=23,lift=34,foot_far=(10,.5,-10),fx=burst((56,-32),16,HOT,False)),
+     dict(hip=(20,-52),neck=(20,-75),bow=2,foot=(8,-14,30),foot_far=(28,-18,10),near=(2,-66),nb=1,far=(38,-82),fb=1,sway=4,lift=16,flare=6),
+     dict(hip=(16,-29),neck=(22,-50),bow=1,foot=(2,0),foot_far=(30,0),near=(6,-40),nb=1,far=(40,-54),fb=1,far_front=True,sway=-1,flare=2),
     ]
     return [draw(p) for p in P]
 
@@ -157,32 +182,27 @@ def keyboard():
     o=[]
     for i in range(6):
         k=i%2
-        def board(a):
-            a.poly([(13,-28),(37,-30),(38,-27),(14,-25)],("#30303e","#5a5a70","#17171c"))
-            for u in range(8): a.dot(15+u*2.7,-27.2-u*.22,("#ff2e74","#7cc6f2","#ffffff")[(u+i)%3])
-        def screen(a):
-            for n,(w,c) in enumerate(((15,"#7cc6f2"),(10,"#ff7aa6"),(17,"#7cc6f2"),(12,"#ffffff"),(8,"#7cc6f2"))):
-                if n<=i: a.line((40,-62+n*5),(40+w,-62+n*5),c)
-            a.line((36,-66),(62,-66),"#2f8fd0"); a.line((36,-36),(62,-36),"#2f8fd0"); a.line((36,-66),(36,-36),"#2f8fd0"); a.line((62,-66),(62,-36),"#2f8fd0")
-            if i>4: a.line((50,-40),(53,-38),"#6fe39a",2); a.line((53,-38),(58,-44),"#6fe39a",2)
-        o.append(draw(dict(hip=(-5,-25),neck=(2,-47),bow=-.6,foot=(-22,-4,55),foot_far=(17,0),near=(20,-31-k*1.6),nb=-1,far=(28,-32.4+k*1.6),fb=-1,far_front=True,sway=-1,over=board,fx=screen)))
+        def case(a):
+            a.poly([(9,-28.6),(33,-28.6),(34,-25),(10,-25)],NAVY,dark=1)
+            a.poly([(32,-28),(41,-36),(44,-33),(35,-25)],NAVY,dark=1); a.dot(39,-31,GOLD)
+            a.line((11,-29.6),(31,-29.6),"#17171c",2)
+            for u in range(7): a.dot(12+u*3,-30.4,"#8a8aa0" if (u+i)%3 else "#ffffff")
+        o.append(draw(dict(hip=(-5,-25),neck=(-1,-47.4),bow=.8,foot=(-22,-4,55),foot_far=(17,0),near=(14,-32-k*1.6),nb=1,far=(23,-33.4+k*1.6),fb=1,far_front=True,sway=1,over=case,mood="blink" if i==4 else "calm")))
     return o
 
 def sit():
+    """Chin on the black glove, elbow on the crossed knee, the pink hand loose over it."""
     o=[]
     for i in range(8):
-        b=math.sin(i/8*math.tau)*.8
-        def paper(a):
-            a.poly([(13,-55),(20,-56),(20,-41),(14,-40)],("#f6f4ec",),dark=0)
-            for y in (-52,-49,-46): a.line((15,y),(18,y),"#8c8c98")
-        o.append(draw(dict(hip=(-6,-25),neck=(-5,-48-b),bow=1.4,foot=(23,-13+b,-14),foot_far=(12,0),near=(10,-39-b*.5),nb=-1,far=(13,-38),fb=1,sway=1+b,under=crate,over=paper,mood="blink" if i==5 else "calm")))
+        b=math.sin(i/8*math.tau)*.7
+        o.append(draw(dict(hip=(-8,-27),neck=(-3,-49.4-b),bow=-.6,foot=(22,-12+b*.8,-12),foot_far=(10,0),near=(7.6,-54.4-b),nb=1,far=(20,-31),fb=1,far_front=True,sway=2+b,under=crate,mood="blink" if i==5 else "calm")))
     return o
 
 def look():
+    """The sheet's glasses-down: the black glove lowers the frame, and she looks over it."""
     o=[]
-    for i,(s,t) in enumerate(((0,0),(0,0),(1,0),(2,0),(2,0),(2,0),(2,0),(0,0))):
-        up=i not in (0,)
-        o.append(draw(dict(hip=(-3,-42),neck=(-1.4,-65),bow=2,hips=.32,shoulders=-.26,foot=(-9,0),foot_far=(15,0,-3),near=(-9,-47),nb=1,far=(11.5,-67+s) if up else (16,-61),fb=1,far_front=True,sway=1,slip=s,mood="grin" if i in (4,5,6) else "calm")))
+    for i,s in enumerate((0,0,1,2,2,2,2,0)):
+        o.append(draw(dict(hip=(-3,-42),neck=(-1.4,-65),bow=2,hips=.32,shoulders=-.2,foot=(-9,0),foot_far=(15,0,-3),near=(-9,-47) if i==0 else (8.6,-67+s),nb=1,far=(10,-42),fb=1,sway=1,slip=s,flare=1)))
     return o
 
 def guard():
@@ -202,7 +222,7 @@ def hit():
     return [draw(p) for p in P]
 
 def knockout():
-    lie=dict(hip=(0,-42),neck=(0,-65),bow=1,foot=(-3,0),foot_far=(3,-8,10),near=(3,-46),nb=-1,far=(12,-80),fb=1,sway=-11,mood="ouch",bare=True)
+    lie=dict(hip=(0,-42),neck=(0,-65),bow=1,foot=(-3,0),foot_far=(3,-8,10),near=(3,-46),nb=-1,far=(12,-80),fb=1,flat=True,mood="ouch",bare=True)
     def fall(g,dx,dy,**k): return dict(lie,turn=(g,(0,0),(dx,dy)),**k)
     P=[
      dict(hip=(-7,-37),neck=(-15,-56),bow=4,foot=(-17,0),foot_far=(10,-3,-20),near=(2,-42),nb=-1,far=(6,-68),fb=1,sway=-12,mood="ouch",tilt=-20),
@@ -217,4 +237,4 @@ def knockout():
      fall(-90,34,-11,fx=both(specs_on_floor(52,-2,0),stars((-40,-28),1.1))),
     ]
     return [draw(p) for p in P]
-MOVES=(("Walk",walk,95),("Pink-glove punch",attack,120),("Cable swing kick",swing,120),("Folding keyboard",keyboard,190),("Sit on a crate",sit,140),("Look over her glasses",look,240),("Guard",guard,120),("Getting hit",hit,130),("Knockout",knockout,150))
+MOVES=(("Walk",walk,95),("Pink-glove punch",attack,120),("Grapple",grapple,120),("Folding keyboard",keyboard,190),("Sit on a crate",sit,140),("Glasses down",look,240),("Guard",guard,120),("Getting hit",hit,130),("Knockout",knockout,150))
