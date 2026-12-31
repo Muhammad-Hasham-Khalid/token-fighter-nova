@@ -82,7 +82,22 @@ def ink(a,*but):
 SKIN=[tuple(int(c[i:i+2],16) for i in(0,2,4)) for c in '0b0b12 17171f 2a1a1c 4c2c24 7a4a34 a86c4c c98a62 e2a478 f4bc90 fcd0a8 8c1c2a c8303c e2584e fff2e4 24242e'.split()]
 FACE_NEAR=[(152,52),(158,42),(178,41),(184,48),(190,56),(191,70),(188,80),(176,91),(168,91),(158,80),(153,68)]
 FACE_WIDE=[(182,76),(190,63),(204,59),(217,62),(221,78),(225,82),(222,92),(218,98),(212,111),(203,115),(190,108),(181,98),(178,86)]
-def face(a,poly,eye,lift=1.0):
+JAW_NEAR=[(193,71),(190,79),(185,85),(178,89.5),(169,92),(161,88),(154,81)]
+JAW_WIDE=[(175,97),(178,103),(183,109),(192,114),(202,117),(209,115.5),(214,108),(218,98),(220,92)]
+INK_OF=dict(zip('#+dm5bcghirRo/',SKIN))
+# The rows of the eyes by hand, or brows and glasses run into one dark band. A dot keeps the pixel of the sheet.
+EYES={'near':(15,("...........mm5hhhhhhc","..........ghb##mhhm##","..........hhhhhhhhhh+",".........ddddddcdddd#+","........gmh/#hmhm/#m+","........hmhh5hmhmh5m.","........ghmmmmhghmmc.","........gghhhhgchhgb.")),
+      'wide':(14,("..........iiiiiiiiig","........m#mhiiiiiihmm",".......biih##miim##ig",".......hiiiiiiiiiiiih",".......#dddddd5dddddd",".......mi/#iimim/#im.",".......mii5iimhmi5im.","......hhimmmmihimmmh.","......ghiiiiihhgiiig."))}
+def eyes(f,kind):
+    top,rows=EYES[kind]
+    for y,row in enumerate(rows):
+        for x,c in enumerate(row):
+            if c!='.': f.putpixel((x+6,y+top),tuple(INK_OF[c])+(255,))
+    return f
+def neck(a,poly):
+    """The neck is in the shadow of the chin."""
+    k=((a[...,0]>120)&(a[...,0]-a[...,2]>40)&(a[...,1]>70)*area(a.shape,poly,.1).astype(bool))[...,None]; b=a.copy(); b[...,:3]=np.where(k,b[...,:3]*np.array([.66,.58,.56]),b[...,:3]); return b
+def face(a,poly,eye,jaw,thick):
     """Her face from the sheet, at the size of the game, made once. eye: the place that later goes to the eyes. Returns the picture and where the eyes are in it."""
     v=a[...,:3].max(-1); m=box((v<70)*255,ImageFilter.MaxFilter(3))/255*area(a.shape,poly,.1)      # frames and brows a little stronger
     b=a.copy(); b[...,:3]=b[...,:3]*(1-.4*m[...,None])+np.array([16,10,14.])*.4*m[...,None]
@@ -92,9 +107,12 @@ def face(a,poly,eye,lift=1.0):
             Y,X=np.mgrid[0:h*n,0:w*n].astype(float); X=((X+.5)/n-20-ox)*3+eye[0]-.5; Y=((Y+.5)/n-20-oy)*3+eye[1]-.5
             o=sample(b,X,Y)[...,:3].reshape(h,n,w,n,3).mean((1,3)); k=sample(np.dstack([np.zeros(a.shape[:2]+(3,)),area(a.shape,poly,.1)*255]),X,Y)[...,3].reshape(h,n,w,n).mean((1,3))/255
             z=o[14:24,10:30].max(-1).std()
-            if best is None or z>best[0]: best=(z,o,k)
-    _,o,k=best; o=np.clip((o-128)*1.15+138,0,255); P=lab(np.array(SKIN)); i=((lab(o)[:,:,None]-P)**2).sum(-1).argmin(-1)
-    out=np.zeros((h,w,4),'uint8'); out[k>.5,:3]=np.array(SKIN)[i[k>.5]]; out[k>.5,3]=255; return Image.fromarray(out,'RGBA')
+            if best is None or z>best[0]: best=(z,o,k,(ox,oy))
+    _,o,k,off=best; o=np.clip((o-128)*1.15+138,0,255); P=lab(np.array(SKIN)); i=((lab(o)[:,:,None]-P)**2).sum(-1).argmin(-1)
+    out=np.zeros((h,w,4),'uint8'); out[k>.5,:3]=np.array(SKIN)[i[k>.5]]; out[k>.5,3]=255; out=Image.fromarray(out,'RGBA'); d=ImageDraw.Draw(out)
+    # the ink line around the jaw, without a gap, and thicker under the chin
+    q=[(round((x-eye[0])/3+20-off[0]),round((y-eye[1])/3+20-off[1])) for x,y in jaw]; d.line(q,fill=(9,9,15,255))
+    p=q[thick[0]:thick[1]]; d.line([(x,y+1) for x,y in p],fill=(9,9,15,255)); return out
 def wear(im,at,f): im.alpha_composite(f,(round(at[0])-20,round(at[1])-20)); return outline(im)
 def outline(im):
     a=np.asarray(im).copy(); s=a[...,3]>0; p=np.pad(s,1); near=(p[:-2,1:-1]|p[2:,1:-1]|p[1:-1,:-2]|p[1:-1,2:])&~s; a[near]=(9,9,15,255); return Image.fromarray(a,'RGBA')
@@ -113,13 +131,14 @@ def recolour(a,m,to):
     o[...,:3]=a[...,:3]*(1-k[...,None])+c*k[...,None]; return o
 tq=ink(clothes(cut(1,0),108),FACE_NEAR,[(212,222),(250,222),(252,282),(212,282)]); sh=tq.shape
 tq=masked(tq,1-area(sh,[(136,50),(149,50),(152,60),(153,70),(156,80),(160,90),(158,98),(136,98)]))
+tq=neck(tq,[(164,92),(178,90),(190,80),(196,96),(196,108),(160,108)])
 tq=recolour(tq,area(sh,[(116,196),(150,186),(176,190),(176,212),(150,224),(116,222)]),'pink')
 tq=recolour(tq,area(sh,[(244,248),(280,248),(280,312),(244,312)]),'black')
-NEAR=face(cut(1,0)[:,::-1],[(379-x,y) for x,y in FACE_NEAR],(379-172,64))
-WIDE=face(gr0,FACE_WIDE,(203,85))
+NEAR=eyes(face(cut(1,0)[:,::-1],[(379-x,y) for x,y in FACE_NEAR],(379-172,64),[(379-x,y) for x,y in JAW_NEAR],(1,6)),'near')
+WIDE=eyes(face(gr0,FACE_WIDE,(203,85),JAW_WIDE,(1,6)),'wide')
 tq=tq[:,::-1]                       # x -> 379-x
 # ---- the power punch, with the head of the pose that looks to the right
-pu=ink(clothes(cut(0,1),112),[(208,218),(270,218),(270,290),(208,290)]); gr=cut(1,1); gr[104:114,172:177,:3]=12; gr[82:92,219:225,3]=0; sp=pu.shape
+pu=ink(clothes(neck(cut(0,1),[(120,102),(158,84),(162,116),(130,118)]),112),[(208,218),(270,218),(270,290),(208,290)]); gr=neck(cut(1,1),[(172,100),(183,110),(192,115),(204,118),(208,126),(172,126)]); gr[104:114,172:177,:3]=12; gr[82:92,219:225,3]=0; sp=pu.shape
 hair=area(sp,[(90,0),(245,0),(245,99),(236,98),(224,93),(212,90),(195,87),(182,92),(172,99),(160,97),(158,112),(150,113),(140,113),(133,110),(128,101),(116,102),(90,100)])
 body=masked(pu,1-hair); wisp=area(sp,[(221,139),(246,139),(246,168),(228,160)]); body=masked(body,1-wisp)
 head=masked(gr,area(gr.shape,[(50,10),(250,10),(250,96),(231,100),(212,110),(206,116),(203,124),(182,124),(175,112),(167,117),(150,125),(130,131),(112,142),(100,149),(50,150)]))
@@ -211,17 +230,17 @@ def curve(keys,t):
         i=int(np.clip(np.searchsorted(T,t,'right')-1,0,len(T)-2)); h=T[i+1]-T[i]; s=(t-T[i])/h
         o[n]=(2*s**3-3*s*s+1)*V[i]+(s**3-2*s*s+s)*h*m[i]+(-2*s**3+3*s*s)*V[i+1]+(s**3-s*s)*h*m[i+1]
     return o
-G=dict(px=-8,py=-4,lx=48,rx=-66,ry=26,up=74,fore=-58,chest=-3,pelvis=0,hair=-12,flap=0,guard=0,head=0,mode=0,reach=.8,aim=0,lheel=0,rheel=0)
+G=dict(px=-8,py=-4,lx=48,rx=-66,ry=26,up=74,fore=-58,chest=-3,pelvis=0,hair=-12,flap=20,guard=0,head=0,mode=0,reach=.8,aim=0,lheel=0,rheel=0)
 KEYS=[(0,G),
- (2,dict(px=-22,py=10,chest=-10,pelvis=-3,up=104,fore=-24,hair=-4,flap=-6,head=5)),           # the weight goes back
- (4,dict(px=-31,py=20,lx=48,chest=-15,pelvis=-5,up=132,fore=0,hair=2,flap=-10,head=8,rx=-60,guard=-5)),  # wound up
- (5,dict(px=-14,py=18,chest=-7,pelvis=0,up=112,fore=-8,hair=-10,flap=-4,lheel=6,rx=-34,ry=8,guard=0)),       # hips first, the front foot steps
- (6,dict(px=12,py=12,chest=4,pelvis=4,hair=-22,flap=8,lheel=15,rx=10,ry=20,head=2,reach=.86,aim=2,guard=6)), # then the chest and the arm
+ (2,dict(px=-22,py=10,chest=-10,pelvis=-3,up=104,fore=-24,hair=-4,flap=27,head=5)),           # the weight goes back
+ (4,dict(px=-31,py=20,lx=48,chest=-15,pelvis=-5,up=132,fore=0,hair=2,flap=33,head=8,rx=-60,guard=-5)),  # wound up
+ (5,dict(px=-14,py=18,chest=-7,pelvis=0,up=112,fore=-8,hair=-10,flap=26,lheel=6,rx=-34,ry=8,guard=0)),       # hips first, the front foot steps
+ (6,dict(px=12,py=12,chest=4,pelvis=4,hair=-22,flap=14,lheel=15,rx=10,ry=20,head=2,reach=.86,aim=2,guard=6)), # then the chest and the arm
  (7,dict(px=30,py=24,chest=11,pelvis=5,hair=-4,flap=22,lheel=24,rx=22,ry=26,head=-4,reach=1.3,aim=-4,guard=10)),    # the hit
  (8,dict(px=34,py=27,chest=13,hair=14,flap=26,lheel=26,reach=1.2,aim=-2)),
- (10,dict(px=28,py=23,chest=9,pelvis=4,hair=20,flap=10,lheel=20,reach=1.1,aim=2,head=-2,guard=4)),
- (11,dict(px=17,py=14,chest=4,pelvis=2,hair=10,flap=-4,lheel=12,reach=.86,aim=5,up=100,fore=-20,rx=-12,ry=18)),
- (13,dict(px=-4,py=2,chest=-4,pelvis=0,hair=-14,flap=-6,lheel=0,up=84,fore=-52,rx=-58,ry=22,head=1,guard=-2)),
+ (10,dict(px=28,py=23,chest=9,pelvis=4,hair=20,flap=16,lheel=20,reach=1.1,aim=2,head=-2,guard=4)),
+ (11,dict(px=17,py=14,chest=4,pelvis=2,hair=10,flap=10,lheel=12,reach=.86,aim=5,up=100,fore=-20,rx=-12,ry=18)),
+ (13,dict(px=-4,py=2,chest=-4,pelvis=0,hair=-14,flap=16,lheel=0,up=84,fore=-52,rx=-58,ry=22,head=1,guard=-2)),
  (15,G)]
 def punch_at(t):
     p=curve(KEYS,t); p['mode']=1 if 5.7<=t<=11.2 else 0; return p
