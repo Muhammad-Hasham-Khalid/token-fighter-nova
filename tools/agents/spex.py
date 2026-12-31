@@ -1,4 +1,4 @@
-"""Spex: all her moves, after her character sheet. The game does not use them yet."""
+"""Spex: all her moves. The power punch, the walk and the glasses follow her character sheet. The game does not use them yet."""
 from rig import *
 NAVY=("#24397f","#4a66bd","#14245c"); ND=("#1b2c68","#304a96","#101b47")
 PINK=("#ff2e74","#ff7aa6","#b91a50"); BLACK=("#2b2b33","#474754","#17171c"); BD=("#212128","#33333d","#121216")
@@ -118,7 +118,7 @@ def idle(n=8):
             near=(-9,-47-q*.4),nb=1,far=(16,-61-q),fb=1,far_front=True,sway=1+w*1.2,tilt=0,mood="blink" if i==5 else "calm")))
     return o
 
-def attack():
+def attack(rows=False):
     """The sheet's punch: feet wide, weight and head back over the rear leg, one straight arm, the black fist at her chin."""
     P=[
      dict(hip=(-2,-39),neck=(-4,-61),bow=2,hips=.2,foot=(-13,0),foot_far=(12,0),near=(7,-61),nb=1,far=(14,-62),fb=1,far_front=True,sway=0),
@@ -128,19 +128,7 @@ def attack():
      dict(hip=(11,-33),neck=(4.6,-54.5),bow=3,hips=.16,shoulders=-.2,foot=(-20,0),foot_far=(39,0,-4),near=(15.6,-57),nb=1,far=(32,-56),fb=1,sway=8,lift=3,far_front=True,flare=7),
      dict(hip=(0,-39),neck=(-1,-61),bow=2,hips=.2,shoulders=-.1,foot=(-12,0),foot_far=(17,0),near=(-8,-45),nb=1,far=(17,-60),fb=1,far_front=True,sway=2,flare=2),
     ]
-    return [draw(p) for p in P]
-
-def handle(hand,to,tip=None):
-    """The grapple: a dark grip in her pink fist, with gold ends, and the cable that leaves it."""
-    def paint(a):
-        h=a.tf(hand); t=a.turn; a.turn=(0,(0,0),(0,0)); d=math.hypot(to[0]-h[0],to[1]-h[1]); u=((to[0]-h[0])/d,(to[1]-h[1])/d)
-        e=(h[0]+u[0]*8,h[1]+u[1]*8)
-        a.line(e,to,"#17171c",2); a.line((e[0]+1,e[1]),(to[0]+1,to[1]),"#5a5a70")
-        a.tube([(h[0]-u[0]*4,h[1]-u[1]*4),e],[3.6,3.2],("#2b2b33","#5a5a70","#17171c"),dark=1); a.dot(*e,GOLD); a.dot(e[0],e[1]+1,GD); a.dot(h[0]-u[0]*4,h[1]-u[1]*4,GOLD)
-        if tip:
-            for g in (-.6,.6): a.line(to,(to[0]-7*math.cos(math.atan2(u[1],u[0])+g),to[1]-7*math.sin(math.atan2(u[1],u[0])+g)),GOLD,1)
-        a.turn=t
-    return paint
+    return P if rows else [draw(p) for p in P]
 
 def specs_on_floor(x,y,g=0): return lambda a: a.stamp(("KKKK.KKKK","K..KKK..K","K..K.K..K",".KK...KK."),{"K":"#0c0c12"},(x,y),g,4.5,2)
 
@@ -151,24 +139,6 @@ def walk():
         o.append(draw(dict(hip=(0,-42.4+bob),neck=(1,-65.4+bob),bow=1.8,hips=.2*math.sin(t*math.tau),shoulders=-.16*math.sin(t*math.tau),foot=stride(t,12),foot_far=stride(t+.5,12),
             near=(-2-9*w,-41.6+bob+abs(w)),nb=1,far=(6+9*w,-41.6+bob+abs(w)),fb=1,sway=4+math.sin(t*2*math.tau),flare=1.5)))
     return o
-
-def grapple():
-    """The sheet's grapple: a flying diagonal, pink hand high on the handle, black arm far back, one knee bent, one long leg."""
-    up=(104,-150)
-    def fly(g,dx,dy,**k):
-        d=dict(hip=(0,-42),neck=(0,-65),bow=2,hips=.1,shoulders=-.2,far=(25.4,-73.5),fb=1,near=(-27,-60),nb=1,foot=(-13,-23,64),foot_far=(9,1,14),flare=8,turn=(g,(0,-52),(dx,dy)))
-        d.update(k); return dict(d,under=handle(d["far"],up))
-    P=[
-     dict(hip=(-3,-39),neck=(-2,-61),bow=2,hips=.2,foot=(-12,0),foot_far=(13,0),near=(-9,-44),nb=1,far=(12,-44),fb=1,far_front=True,sway=0,props=handle((12,-44),(22,-50))),
-     dict(hip=(-5,-38),neck=(-8,-60),bow=3,hips=.2,shoulders=-.3,foot=(-15,0),foot_far=(13,0),near=(-20,-42),nb=1,far=(14,-72),fb=1,sway=1,flare=3,under=handle((14,-72),(66,-116),True)),
-     fly(4,-16,-14,foot=(-10,-6,40),foot_far=(8,-6,20),sway=8,lift=4),
-     fly(-12,-2,-29,sway=17,lift=22),
-     fly(-24,12,-32,sway=22,lift=32),
-     fly(-28,24,-28,sway=23,lift=34,foot_far=(10,.5,-10),fx=burst((56,-32),16,HOT,False)),
-     dict(hip=(20,-52),neck=(20,-75),bow=2,foot=(8,-14,30),foot_far=(28,-18,10),near=(2,-66),nb=1,far=(38,-82),fb=1,sway=4,lift=16,flare=6),
-     dict(hip=(16,-29),neck=(22,-50),bow=1,foot=(2,0),foot_far=(30,0),near=(6,-40),nb=1,far=(40,-54),fb=1,far_front=True,sway=-1,flare=2),
-    ]
-    return [draw(p) for p in P]
 
 def look():
     """The sheet's glasses-down: the black glove lowers the frame, and she looks over it."""
@@ -238,6 +208,7 @@ def whip(*pts,tip=True,grip=True):
 def hold(x,g=0,dy=0):
     """Where the cable meets the wraps on the partner, and a point just before it."""
     f=around((0,-44),g); p=f(-5,-12); return p[0]+x,p[1]+dy
+def ftrail(c,r,a0,a1): return swoosh(c,r,a0,a1,("#ffffff","#ff9dbd","#ff2e74"),9)
 def crack(x,y,r=17): return burst((x,y),r,HOT,False)
 def shown(rows):
     """Splits (pose, partner) rows. The game takes the poses, the preview also shows the partner."""
@@ -295,5 +266,83 @@ def flip_rows():
 def cable_strike(): return shown(strike_rows())[0]
 def double_strike(): return shown(double_rows())[0]
 def cable_flip(): return shown(flip_rows())[0]
-PARTNER={"cable_strike":strike_rows,"double_strike":double_rows,"cable_flip":flip_rows}
-MOVES=(("Walk",walk,95),("Punch",attack,120),("Cable strike",cable_strike,100),("Double cable strike",double_strike,95),("Cable hold and flip",cable_flip,120),("Grapple",grapple,120),("Glasses down",look,240),("Guard",guard,120),("Getting hit",hit,130),("Knockout",knockout,150))
+
+def punch_rows(): return list(zip(attack(True),(P(57),P(57),P(57),P(59,11,0,lean=-6,arms=5),P(62,13,0,lean=-4,arms=3),P(62,4,0))))
+def jab_rows():
+    jab=dict(hip=(8,-29),neck=(16,-48),bow=0,hips=-.1,shoulders=.1,foot=(-19,-1.5,10),foot_far=(24,0),near=(24,-54),nb=1,far=(41,-44),fb=1,far_front=True,sway=11,lift=2,flare=5)
+    return [
+     (dict(hip=(-2,-39),neck=(-3,-61),bow=2,hips=.2,foot=(-13,0),foot_far=(13,0),near=(8,-61),nb=1,far=(15,-62),fb=1,far_front=True,sway=0),P(58)),
+     (dict(hip=(-5,-30),neck=(-3,-51),bow=2,foot=(-17,0),foot_far=(14,0),near=(9,-52),nb=1,far=(2,-36),fb=1,sway=-3),P(58)),
+     (dict(jab,fx=crack(47,-44,16)),P(60,-9,0,lean=10,arms=-3)),
+     (dict(jab,far=(38,-44),sway=6),P(63,-12,0,lean=10,arms=-3)),
+     (dict(hip=(1,-38),neck=(2,-60),bow=2,foot=(-12,0),foot_far=(16,0),near=(12,-59),nb=1,far=(19,-61),fb=1,far_front=True,sway=2),P(63,-4,0,lean=4)),
+    ]
+def uppercut_rows():
+    rise=dict(hip=(10,-47),neck=(10,-70),bow=4,hips=-.1,shoulders=-.3,foot=(-2,-5,36),foot_far=(15,-9,24),near=(1,-60),nb=1,far=(23,-93),fb=1,far_front=True,sway=-3,flare=6)
+    return [
+     (dict(hip=(-2,-39),neck=(-3,-61),bow=2,hips=.2,foot=(-13,0),foot_far=(13,0),near=(8,-61),nb=1,far=(15,-62),fb=1,far_front=True,sway=0),P(48)),
+     (dict(hip=(-3,-26),neck=(5,-46),bow=-1,foot=(-15,0),foot_far=(14,0),near=(16,-50),nb=1,far=(1,-24),fb=-1,far_front=True,sway=5,lift=8),P(48)),
+     (dict(hip=(4,-34),neck=(9,-56),bow=1,foot=(-13,-1.5,10),foot_far=(17,0),near=(17,-60),nb=1,far=(26,-42),fb=1,far_front=True,sway=4,flare=4),P(46)),
+     (dict(rise,fx=both(ftrail((8,-58),42,70,-52),crack(29,-90,17))),P(46,16,-9,lean=-6,arms=4)),
+     (dict(rise,hip=(11,-51),neck=(10,-74),far=(20,-98),foot=(0,-9,40),foot_far=(17,-15,24),sway=-6),P(52,38,-20,lean=-4,arms=5)),
+     (dict(hip=(8,-31),neck=(12,-52),bow=1,foot=(-6,0),foot_far=(20,0),near=(3,-42),nb=1,far=(27,-58),fb=1,far_front=True,sway=9,lift=12,flare=3),P(58,74,6)),
+     (dict(hip=(1,-39),neck=(1,-61),bow=2,hips=.2,foot=(-11,0),foot_far=(16,0),near=(-8,-45),nb=1,far=(18,-60),fb=1,far_front=True,sway=2),P(68,90,36)),
+    ]
+def flying(g,dx,dy,**k): return dict(dict(hip=(0,-42),neck=(3,-64),bow=1,near=(12,-46),nb=1,far=(15,-48),fb=1,flare=3,turn=(g,(0,-52),(dx,dy))),**k)
+TUCK=dict(foot=(9,-20,10),foot_far=(16,-24,10))
+def backflip_rows():
+    low=dict(hip=(-6,-27),neck=(2,-48),bow=0,foot=(-9,0),foot_far=(9,0),near=(-16,-34),nb=1,far=(-6,-34),fb=1,sway=1)
+    kick=dict(foot=(8,-9,0),foot_far=(5,0,-30),near=(-17,-54),far=(9,-88))
+    return [
+     (low,P(60)),
+     (flying(-14,-1,-9,foot=(-4,-3,30),foot_far=(3,-3,30),near=(-7,-88),far=(10,-87),sway=-3),P(60)),
+     (flying(-58,-2,-15,foot=(4,-16,0),foot_far=(9,-3,-20),near=(-14,-60),far=(9,-88),sway=6),P(60)),
+     (flying(-101,4,-13,**kick,sway=10,fx=both(ftrail((2,-65),56,84,-14),crack(57,-80,18))),P(61,16,-6,lean=-7,arms=5)),
+     (flying(-150,-4,-22,**TUCK,sway=12),P(64,26,-8,lean=-5,arms=5)),
+     (flying(-212,-10,-26,**TUCK,sway=12),P(64,54,0,arms=4)),
+     (flying(-275,-13,-20,**TUCK,sway=10),P(67,84,26)),
+     (flying(-328,-13,-9,foot=(-3,-7,10),foot_far=(7,-9,10),sway=8),P(68,90,36)),
+     (dict(low,hip=(-13,-27),neck=(-4,-48),foot=(-17,0),foot_far=(2,0),near=(-22,-40),far=(9,-44),far_front=True,sway=-4,flare=3),P(68,90,36)),
+     (with_(DRAW,hip=(-9,-39),neck=(-8,-61),foot=(-18,0),foot_far=(8,0),near=(-15,-45),far=(9,-61),sway=1),P(68,90,36)),
+    ]
+def frontflip_rows():
+    axe=dict(foot=(6,-12,0),foot_far=(4,0,-40),near=(-14,-50),far=(14,-52))
+    return [
+     (dict(hip=(-6,-30),neck=(3,-51),bow=0,foot=(-16,0),foot_far=(9,0),near=(-17,-42),nb=1,far=(12,-44),fb=1,sway=3),P(66)),
+     (flying(16,-2,-14,foot=(-10,-4,40),foot_far=(12,-24,0),near=(-4,-88),far=(12,-86),sway=4),P(66)),
+     (flying(75,2,-32,**TUCK,sway=8),P(66)),
+     (flying(145,6,-38,**TUCK,sway=10),P(66)),
+     (flying(207,10,-28,**axe,sway=12,fx=ftrail((10,-80),54,-150,-62)),P(66)),
+     (flying(254,14,-11,**axe,sway=12,fx=both(ftrail((13,-64),56,-120,-14),crack(63,-82,19))),P(70,-14,0,lean=12,arms=-2)),
+     (flying(308,8,-9,foot=(8,-14,0),foot_far=(8,-3,-10),sway=10),P(70,-40,8,lean=8)),
+     (dict(hip=(20,-27),neck=(28,-48),bow=0,foot=(8,0),foot_far=(35,0),near=(10,-40),nb=1,far=(43,-46),fb=1,far_front=True,sway=-3,lift=6,flare=3,turn=(0,(0,0),(-28,0))),P(63,-90,36)),
+     (with_(DRAW,hip=(10,-39),neck=(11,-61),foot=(0,0),foot_far=(27,0),near=(4,-45),far=(29,-61),sway=1,turn=(0,(0,0),(-26,0))),P(63,-90,36)),
+    ]
+FAX=("........pppppppp........","........pgggggpp........","........pppppppp........",".hhh.bbbbbbbbbbbbbbbb...","hHHhbBBBBBBBBBBBBBBBBb..","hHhbBddddddBkBkBkBBBBBb.",
+     "hHhbBdLLLLdBBBBBBBrBgBBb","hHhbBddddddBkBkBkBBBBBBb","hHHhbBBBBBBBBBBBBBBBBBsb",".hhhbssssssssssssssssssb",".....bbbbbbbbbbbbbbbbbb.")
+def fax(x,y,g=0): return lambda a:a.stamp(FAX,{"p":"#fbfaf4","h":"#3a3f4c","H":"#6a7080","b":"#8f8a7a","B":"#ddd6c2","s":"#b8b09a","d":"#3a3f4c","L":"#8fe39a","k":"#4a5060","r":"#ff2e74","g":"#5b6472"},(x,y),g,12,5.5)
+def sheet(x,y,g=0): return lambda a:a.stamp(("wwwww","wgggw","wwwww","wggww","wwwww","wgggw","wwwww"),{"w":"#fbfaf4","g":"#9aa3ad"},(x,y),g,2.5,3.5)
+def fax_rows():
+    def step(dx,**k): return dict(DRAW,turn=(0,(0,0),(dx,0)),**k) if not k.get("hip") else dict(with_(DRAW,**k),turn=(0,(0,0),(dx,0)))
+    aim=dict(hip=(-5,-36),neck=(-9,-57),bow=4,hips=.3,foot=(-17,0),foot_far=(12,0,-8),near=(-14,-82),nb=1,far=(-2,-83),fb=1,sway=-1,flare=4)
+    hurl=dict(LASH,near=(34,-66),far=(39,-69))
+    return [
+     (step(-6,hip=(-2,-41),neck=(-3,-64),foot=(-14,0,0),foot_far=(9,0,-10),far=(14,-58),sway=-2),P(88)),
+     (step(-22,hip=(-2,-41),neck=(-4,-64),foot=(-12,-3,10),foot_far=(12,0,-8),near=(-20,-50),far=(12,-56),sway=-5),P(88)),
+     (step(-34,hip=(-6,-34),neck=(-16,-53),bow=1,foot=(-14,0),foot_far=(14,0),near=(-37,-42),nb=1,far=(2,-50),sway=-7,props=fax(-86,-36,0)),P(88)),
+     (step(-28,hip=(-4,-36),neck=(-9,-57),bow=2,foot=(-15,0),foot_far=(13,0),near=(-24,-44),nb=1,far=(-6,-40),far_front=False,sway=-3,props=fax(-58,-46,-10)),P(88)),
+     (dict(aim,turn=(0,(0,0),(-18,0)),props=both(fax(-28,-94,-14),sheet(-48,-90,40))),P(88)),
+     (dict(aim,hip=(-7,-34),neck=(-13,-54),near=(-22,-76),far=(-10,-79),turn=(0,(0,0),(-14,0)),sway=-3,props=both(fax(-34,-88,-34),sheet(-54,-70,80))),P(88)),
+     (dict(hurl,props=both(fax(52,-78,20),sheet(24,-92,20),sheet(6,-84,70))),P(88,arms=2)),
+     (dict(hurl,near=(33,-58),far=(38,-60),sway=9,props=both(fax(73,-66,75),sheet(44,-86,60),sheet(24,-100,10)),fx=crack(79,-64,21)),P(84,12,0,lean=-7,arms=5)),
+     (dict(with_(DRAW,hip=(4,-38),neck=(5,-60),foot_far=(19,0),far=(22,-54),sway=4),props=both(fax(62,-34,150),sheet(48,-58,100),sheet(28,-40,40),sheet(76,-92,20))),P(68,50,4,arms=4)),
+     (dict(with_(DRAW,far=(15,-61),sway=1),props=both(fax(52,-7,184),sheet(40,-26,30),sheet(24,-4,90),sheet(70,-58,70))),P(68,90,36)),
+     (dict(with_(DRAW,far=(15,-61),sway=1),props=both(fax(52,-6,180),sheet(36,-4,90),sheet(24,-4,90),sheet(76,-22,95))),P(68,90,36)),
+    ]
+def low_jab(): return shown(jab_rows())[0]
+def uppercut(): return shown(uppercut_rows())[0]
+def backflip_kick(): return shown(backflip_rows())[0]
+def frontflip_kick(): return shown(frontflip_rows())[0]
+def fax_throw(): return shown(fax_rows())[0]
+PARTNER={"attack":punch_rows,"low_jab":jab_rows,"uppercut":uppercut_rows,"backflip_kick":backflip_rows,"frontflip_kick":frontflip_rows,"cable_strike":strike_rows,"double_strike":double_rows,"cable_flip":flip_rows,"fax_throw":fax_rows}
+MOVES=(("Walk",walk,95),("Power punch",attack,120),("Low jab",low_jab,120),("Uppercut",uppercut,115),("Backflip kick",backflip_kick,95),("Front flip kick",frontflip_kick,95),("Cable strike",cable_strike,100),("Double cable strike",double_strike,95),("Cable hold and flip",cable_flip,120),("Fax machine throw",fax_throw,140),("Glasses down",look,240),("Guard",guard,120),("Getting hit",hit,130),("Knockout",knockout,150))

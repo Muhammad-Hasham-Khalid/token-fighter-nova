@@ -6,6 +6,10 @@ W, H, MX, FY, K = 208, 164, 96, 156, 6
 
 def hexed(c): return tuple(int(c[i:i+2], 16) for i in (1, 3, 5)) + (255,)
 
+def moved(im, dx, dy):
+    """Shifts a mask. What leaves one side does not come back at the other."""
+    o = Image.new("L", im.size); o.paste(im, (dx, dy)); return o
+
 def curve(points, closed=True, n=7):
     out, m = [], len(points)
     for i in range(m if closed else m - 1):
@@ -41,7 +45,7 @@ class Art:
         """tones: base, light, dark. The back edge is dark, the front edge is lit."""
         base, li, da = (tones + (None, None))[:3]
         s.im.paste(hexed(base), (0, 0), m)
-        def edge(dx, dy): return ImageChops.subtract(m, ImageChops.offset(m, dx, dy))
+        def edge(dx, dy): return ImageChops.subtract(m, moved(m, dx, dy))
         if da and dark: s.im.paste(hexed(da), (0, 0), edge(dark, 0))
         if li and light: s.im.paste(hexed(li), (0, 0), edge(-light, 1 if light else 0))
         return m
@@ -66,7 +70,7 @@ class Art:
         s.im.paste(hexed(c), (0, 0), t)
     def outline(s, color):
         a = s.im.getchannel("A"); g = a
-        for d in ((1,0),(-1,0),(0,1),(0,-1)): g = ImageChops.lighter(g, ImageChops.offset(a, *d))
+        for d in ((1,0),(-1,0),(0,1),(0,-1)): g = ImageChops.lighter(g, moved(a, *d))
         o = Image.new("RGBA", (W, H)); o.paste(hexed(color), (0, 0), ImageChops.subtract(g, a)); o.alpha_composite(s.im); s.im = o
 
 def joint(a, b, l1, l2, bend):
