@@ -64,7 +64,10 @@ pub fn action_pick(action: u64) -> Pick {
 
 priv fn allowed_actions(s: Side) -> [bool; 14] {
     let allowed: [bool; 14] = [false, false, false, false, false, false, false, false, false, false, false, false, false, false]
-    for action in 0..ACTION_COUNT { allowed[action] = s.can_pick(action_pick(action)) }
+    for action in 0..ACTION_COUNT {
+        let pick = action_pick(action)
+        allowed[action] = s.can_pick(pick) && !s.saves_for_later(pick)
+    }
     allowed
 }
 
@@ -201,7 +204,7 @@ pub fn policy_pick(m: Match, side: u64, policy: Policy, history: History) -> Pic
     let me = m.sides[side]
     if unit(mut rng) < policy.random_share {
         let pick = action_pick(rng.below(ACTION_COUNT))
-        return if me.can_pick(pick) { pick } else { .Nothing }
+        return if me.can_pick(pick) && !me.saves_for_later(pick) { pick } else { .Nothing }
     }
     let mine = View.new(me, policy.blur, mut rng)
     let theirs = View.new(m.sides[1 - side], policy.blur, mut rng)

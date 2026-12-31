@@ -117,6 +117,8 @@ priv fn Game.draw_queue_count(g: Game, mut c: Canvas, side: u64) {
     let lane = lane_region(side)
     let queued = g.before.sides[side].queued
     let is_full = queued == engine.QUEUE_SIZE
+    let discount = g.before.sides[side].discount
+    if discount > 0 && g.scene.is_none() { return c.text_center(.Tiny, lane.center(), lane.y + 28, "LEAKED PRICE: -$discount ENERGY", GUARD) }
     let label = if is_full { "QUEUE FULL: USE ONE" } else { "PROMPTS $queued OF ${engine.QUEUE_SIZE}" }
     c.text_center(.Tiny, lane.center(), lane.y + 28, label, if is_full { GLOW } else { FADED })
 }
@@ -150,6 +152,13 @@ pub fn Game.draw_lane(g: Game, mut c: Canvas, side: u64) {
     g.draw_thinking_switch(mut c, side)
     g.draw_action(mut c, side, .Guard, guard_region(side), "GUARD")
     g.draw_action(mut c, side, .Nothing, rest_region(side), "REST +${engine.REST_ENERGY}")
+    if g.before.sides[side].is_buried {
+        let lane = lane_region(side)
+        c.hide_text(.Some(lane))
+        c.shade(lane.x, lane.y + 2, lane.width, lane.height - 2, INK, 170)
+        c.shout(.Title, lane.center(), lane.y + 180, "BURIED", DANGER)
+        return c.shout(.Label, lane.center(), lane.y + 236, "TURN LOST", WHITE)
+    }
     if g.picks[side].is_some() && g.mode != .Watch {
         let lane = lane_region(side)
         c.hide_text(.Some(lane))

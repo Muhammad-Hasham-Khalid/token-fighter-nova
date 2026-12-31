@@ -18,10 +18,13 @@ priv fn row(label: str, tally: Tally) -> str {
     out
 }
 
-/// One fighter against all twelve.
+/// Two or more fighters who can all win. The builder never does, so she would only bend the numbers.
+priv fn contenders() -> Vec<u64> { [id for id in 0..engine.FIGHTER_COUNT if !engine.never_wins(id)] }
+
+/// One fighter against all who can win.
 priv fn fighter_rows(id: u64, count: u64) -> str {
     let rows = ""
-    for foe in 0..engine.FIGHTER_COUNT {
+    for foe in contenders() {
         let first_seed = SEED + id * 100000 + foe * 1000
         rows.push(row("$id $foe", play_many([test_player(), test_player()], [id, foe], first_seed, count)))
     }
@@ -31,7 +34,7 @@ priv fn fighter_rows(id: u64, count: u64) -> str {
 /// Two kinds of player, with the same fighter on both sides, over all fighters.
 priv fn mirror_row(label: str, players: [Player; 2], count: u64) -> str {
     let total = Tally.new(0)
-    for id in 0..engine.FIGHTER_COUNT { total.add(play_many(players, [id, id], SEED + id * 1000, count)) }
+    for id in contenders() { total.add(play_many(players, [id, id], SEED + id * 1000, count)) }
     row(label, total)
 }
 

@@ -3,7 +3,15 @@ namespace web
 
 /// The same order as in tools/bake_art.py.
 @derive(Copy, Eq, Show)
-pub enum Action { Idle, First, Finisher, Hurt, Down, Run }
+pub enum Action {
+    Idle, First, Finisher, Hurt, Down, Run
+    /// Only the builder and Spex have pictures for these. Everyone else stands still.
+    Guard, Rest, Flat
+    /// The builder hits herself.
+    OwnGoal
+    /// Spex has nine attacks. The first two are First, a power punch, and Finisher, an uppercut.
+    LowJab, CableStrike, BackflipKick, FrontFlipKick, DoubleStrike, CableFlip, FaxThrow
+}
 
 @derive(Copy)
 pub struct Sprite {
@@ -27,9 +35,14 @@ pub struct Sprite {
     pub glitch: i64
     /// 0 to FULL: how much of the fighter is hidden in the dark.
     pub darkness: u32
+    /// How far the fighter is above its shadow, and how many degrees it is turned.
+    pub lift: i64
+    pub turn: f64
 }
 
-const ACTION_COUNT: u64 = 6
+const ACTION_COUNT: u64 = 17
+/// The point around which a turned fighter turns, above the feet.
+const TURN_HEIGHT: i64 = 88
 const IDLE_SPEED: f64 = 9.0
 const ACTION_SPEED: f64 = 13.0
 /// An attack stays in the frame that hits for this long.
@@ -51,19 +64,33 @@ priv fn Action.index(a: Action) -> u64 {
         .Hurt => 3
         .Down => 4
         .Run => 5
+        .Guard => 6
+        .Rest => 7
+        .Flat => 8
+        .OwnGoal => 9
+        .LowJab => 10
+        .CableStrike => 11
+        .BackflipKick => 12
+        .FrontFlipKick => 13
+        .DoubleStrike => 14
+        .CableFlip => 15
+        .FaxThrow => 16
     }
 }
 
-pub fn Action.is_attack(a: Action) -> bool { a == .First || a == .Finisher }
+pub fn Action.is_attack(a: Action) -> bool { a == .First || a == .Finisher || a.index() >= Action.OwnGoal.index() }
 
 pub fn Sprite.standing(fighter: u64, x: i64, y: i64, facing: i64, clock: f64) -> Sprite {
     Sprite {
         fighter, x, y, facing, action: .Idle, clock, scale: FIGHTER_SCALES[fighter],
-        is_alternate: false, aura: .None, flash: 0, glitch: 0, darkness: 0,
+        is_alternate: false, aura: .None, flash: 0, glitch: 0, darkness: 0, lift: 0, turn: 0.0,
     }
 }
 
-priv fn hit_frame(fighter: u64, action: Action) -> u64 { STRIKES[fighter][if action == .First { 0 } else { 1 }].to_u64() }
+/// The frame that hits, how far the attack reaches, and how far from its target the fighter stands for it.
+pub fn strike_of(fighter: u64, action: Action) -> [i64; 3] { STRIKES[fighter * ACTION_COUNT + action.index()] }
+
+priv fn hit_frame(fighter: u64, action: Action) -> u64 { strike_of(fighter, action)[0].to_u64() }
 
 /// How long a fighter swings before the hit.
 pub fn swing_seconds(fighter: u64, action: Action) -> f64 {
@@ -77,7 +104,7 @@ pub fn follow_seconds(fighter: u64, action: Action) -> f64 {
 }
 
 /// The number of the frame, so that the one that hits is on the screen at 0.
-priv fn attack_step(fighter: u64, action: Action, since_hit: f64) -> u64 {
+pub fn attack_step(fighter: u64, action: Action, since_hit: f64) -> u64 {
     let hit = hit_frame(fighter, action)
     if since_hit < 0.0 {
         let progress = std.f64.max(1.0 + since_hit / swing_seconds(fighter, action), 0.0)
@@ -91,8 +118,9 @@ priv fn attack_step(fighter: u64, action: Action, since_hit: f64) -> u64 {
 priv fn frame_of(fighter: u64, action: Action, clock: f64) -> [i64; 6] {
     let range = ACTIONS[fighter * ACTION_COUNT + action.index()]
     if action.is_attack() { return FRAMES[range[0] + std.num.min(attack_step(fighter, action, clock), range[1] - 1)] }
-    let is_loop = action == .Idle || action == .Run
-    let speed = if action == .Idle { IDLE_SPEED } else { ACTION_SPEED }
+    let is_calm = action == .Idle || action == .Guard || action == .Rest
+    let is_loop = is_calm || action == .Run
+    let speed = if is_calm { IDLE_SPEED } else { ACTION_SPEED }
     let step = (std.f64.max(clock, 0.0) * speed).to_u64()
     FRAMES[range[0] + (if is_loop { step % range[1] } else { std.num.min(step, range[1] - 1) })]
 }
@@ -101,7 +129,10 @@ priv fn Sprite.draw_frame(s: Sprite, mut c: Canvas, dx: i64, dy: i64, look: Look
     let frame = frame_of(s.fighter, s.action, s.clock)
     let left = if s.facing > 0 { frame[4] } else { -(frame[4] + frame[2]) }
     let part: [i64; 4] = [frame[0], frame[1], frame[2], frame[3]]
-    c.picture(part, s.x + dx + left * s.scale, s.y + dy + frame[5] * s.scale, look)
+    let x = s.x + dx + left * s.scale
+    let y = s.y + dy + frame[5] * s.scale - s.lift
+    if s.turn == 0.0 { return c.picture(part, x, y, look) }
+    c.turned_picture(part, x, y, look, [s.x, s.y - s.lift - TURN_HEIGHT], s.turn)
 }
 
 priv fn Sprite.draw_aura(s: Sprite, mut c: Canvas, color: u32, look: Look) {

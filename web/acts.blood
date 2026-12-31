@@ -1,0 +1,227 @@
+/// When the stunts of the builder happen and where both fighters are while they do. The acts of a round
+/// play one after the other, between the race of the tokens and the attacks. Net 30 also comes back here.
+namespace web
+
+/// An act without a prompt in the round starts after this much reading time.
+const QUIET_OPENING: f64 = 1.2
+/// The way that a fighter has to go for a swap or a chase, in seconds.
+const CROSS_SECONDS: f64 = 1.0
+const TOSS_SECONDS: f64 = 0.5
+/// The door lies on her until then.
+pub const DOOR_UP: f64 = 2.5
+/// Where the lights go out and come back on when an app gets rejected.
+pub const DARK_AT: f64 = 0.1
+pub const LIGHT_AT: f64 = 3.5
+const FLURRY_START: f64 = 0.45
+const FLURRY_STEP: f64 = 0.16
+const CHASE_DISTANCE: i64 = 190
+
+/// The act on the screen and how long it has been going on.
+@derive(Copy)
+pub struct Moment { pub act: engine.Act, pub since: f64 }
+
+/// How long an act takes, and when its point lands: the health changes, and the joke is told.
+priv fn timing(act: engine.Act) -> (f64, f64) {
+    if act.is_invoice { return (2.2, 0.9) }
+    match act.stunt {
+        .Rejected => (4.6, 1.7)
+        .RunawayButton => (3.3, 1.9)
+        .LockedCheckout => (3.1, 1.8)
+        .NetThirty => (2.5, 1.0)
+        .PriceLeak => (2.7, 1.1)
+        .Import => (2.9, 1.5)
+        .MinimumOrder => (3.1, 2.2)
+        .UnsentEmail => (2.8, 1.5)
+        .DeletedStore => (2.7, 1.2)
+        .StackedDiscounts => (2.9, 1.6)
+        .MovedStore => (3.5, 1.7)
+        .QuoteForm => (3.0, 2.2)
+        _ => (2.6, 1.5)
+    }
+}
+
+pub fn act_seconds(act: engine.Act) -> f64 { timing(act).0 }
+
+pub fn act_point(act: engine.Act) -> f64 { timing(act).1 }
+
+/// The acts start when the token counters have stopped.
+pub fn Scene.acts_at(s: Scene) -> f64 { if s.has_answer(0) || s.has_answer(1) { LAUNCH_AT } else { QUIET_OPENING } }
+
+pub fn Scene.act_start(s: Scene, index: u64) -> f64 {
+    let start = s.acts_at()
+    for i in 0..index { start += act_seconds(s.report.acts[i]) }
+    start
+}
+
+pub fn Scene.acts_seconds(s: Scene) -> f64 { s.act_start(s.report.act_count) - s.acts_at() }
+
+pub fn Scene.acts_end(s: Scene) -> f64 { s.acts_at() + s.acts_seconds() }
+
+pub fn Scene.moment(s: Scene, clock: f64) -> Option<Moment> {
+    for i in 0..s.report.act_count {
+        let since = clock - s.act_start(i)
+        if since >= 0.0 && since < act_seconds(s.report.acts[i]) { return .Some(Moment { act: s.report.acts[i], since }) }
+    }
+    .None
+}
+
+/// Seconds since the point of this stunt of `side`, below 0 before it, or None in a round without it.
+pub fn Scene.since_stunt(s: Scene, side: u64, stunt: engine.Stunt, clock: f64) -> Option<f64> {
+    for i in 0..s.report.act_count {
+        let act = s.report.acts[i]
+        if act.side == side && act.stunt == stunt { return .Some(clock - s.act_start(i) - act_point(act)) }
+    }
+    .None
+}
+
+pub fn Scene.is_rejected(s: Scene, side: u64) -> bool { s.since_stunt(side, .Rejected, 0.0).is_some() }
+
+/// The clock of the attacks. It stands still while the acts go on, and runs slower for a long move.
+pub fn Scene.fight_clock(s: Scene, clock: f64) -> f64 {
+    let start = s.acts_at()
+    s.slowed(if clock <= start { clock } else { std.f64.max(clock - s.acts_seconds(), start) })
+}
+
+priv fn staying(side: u64, action: Action, clock: f64) -> Stance {
+    Stance { action, clock, x: FIGHTER_X[side], facing: facing_of(side) }
+}
+
+/// Running from one place to another, looking where she goes.
+priv fn running(from: i64, to: i64, start: f64, end: f64, since: f64) -> Stance {
+    Stance { action: .Run, clock: since, x: glide(from, to, start, end, since), facing: if to > from { 1 } else { -1 } }
+}
+
+/// Both fighters change places. She turns around, swings and hits herself. Then everyone goes home.
+priv fn swap_stance(side: u64, is_builder: bool, since: f64) -> Stance {
+    let home = FIGHTER_X[side]
+    let away = FIGHTER_X[1 - side]
+    let back_at = 2.3
+    if since < 0.2 { return staying(side, .Idle, since) }
+    if since < 0.2 + CROSS_SECONDS { return running(home, away, 0.2, 0.2 + CROSS_SECONDS, since) }
+    if since >= back_at + CROSS_SECONDS { return staying(side, .Idle, since) }
+    if since >= back_at { return running(away, home, back_at, back_at + CROSS_SECONDS, since) }
+    let there = Stance { action: .Idle, clock: since, x: away, facing: -facing_of(side) }
+    if !is_builder { return there }
+    let since_hit = since - act_point(engine.Act { side, is_invoice: false, stunt: .MovedStore, amount: 0.0, hp: [0.0, 0.0] })
+    if since_hit < -swing_seconds(BUILDER, .OwnGoal) || since_hit >= follow_seconds(BUILDER, .OwnGoal) { return there }
+    Stance { action: .OwnGoal, clock: since_hit, ..there }
+}
+
+/// She chases her own button, swings at it and comes back without it.
+priv fn chase_stance(side: u64, since: f64) -> Stance {
+    let home = FIGHTER_X[side]
+    let far = home + CHASE_DISTANCE * facing_of(side)
+    let since_swing = since - 1.9
+    if since < 0.75 || since >= 3.2 { return staying(side, .Idle, since) }
+    if since_swing < -swing_seconds(BUILDER, .First) { return running(home, far, 0.75, 1.9 - swing_seconds(BUILDER, .First), since) }
+    if since_swing < follow_seconds(BUILDER, .First) { return Stance { action: .First, clock: since_swing, x: far, facing: facing_of(side) } }
+    let back_at = 1.9 + follow_seconds(BUILDER, .First)
+    running(far, home, back_at, 3.2, since)
+}
+
+/// She pulls at the door until it comes down on her.
+priv fn door_stance(side: u64, since: f64) -> Stance {
+    if since < 0.5 || since >= DOOR_UP + 0.3 { return staying(side, .Idle, since) }
+    if since < 1.5 {
+        let tug = (std.f64.abs(std.f64.sin(since * 14.0)) * 9.0).to_i64()
+        return Stance { x: FIGHTER_X[side] - tug * facing_of(side), facing: -facing_of(side), ..staying(side, .Run, since) }
+    }
+    if since < 1.8 { return staying(side, .Hurt, 0.0) }
+    if since < DOOR_UP { staying(side, .Flat, since) } else { staying(side, .Hurt, since - DOOR_UP) }
+}
+
+/// 500 hits in less than two seconds, each one as soft as a price tag.
+priv fn Scene.flurry_stance(s: Scene, side: u64, since: f64) -> Stance {
+    let home = FIGHTER_X[side]
+    let near = FIGHTER_X[1 - side] - facing_of(side) * striking_distance(s.fighters[side], .First)
+    let end = act_point(engine.Act { side, is_invoice: false, stunt: .MinimumOrder, amount: 0.0, hp: [0.0, 0.0] })
+    if since < FLURRY_START { return running(home, near, 0.0, FLURRY_START, since) }
+    if since >= end + 0.7 { return staying(side, .Idle, since) }
+    if since >= end { return running(near, home, end, end + 0.7, since) }
+    let beat = (since - FLURRY_START) / FLURRY_STEP
+    Stance { action: .First, clock: (std.f64.fract(beat) - 0.5) * 0.12, x: near, facing: facing_of(side) }
+}
+
+priv fn Scene.builder_stance(s: Scene, m: Moment) -> Stance {
+    let side = m.act.side
+    let idle = staying(side, .Idle, m.since)
+    if m.act.is_invoice { return idle }
+    let since_point = m.since - act_point(m.act)
+    match m.act.stunt {
+        .RunawayButton => chase_stance(side, m.since)
+        .LockedCheckout => door_stance(side, m.since)
+        .MinimumOrder => s.flurry_stance(side, m.since)
+        .MovedStore => swap_stance(side, true, m.since)
+        .Import => if m.since < 0.9 { idle } else { staying(side, .Hurt, std.f64.fract(m.since * 2.0) * 0.3) }
+        .Rejected => if since_point < 0.0 { idle } else { staying(side, .Flat, since_point) }
+        _ => idle
+    }
+}
+
+/// The other fighter mostly watches. It is the best place to be.
+priv fn rival_stance(m: Moment) -> Stance {
+    let side = 1 - m.act.side
+    let since_point = m.since - act_point(m.act)
+    let is_hurt = since_point >= 0.0 && since_point < HURT_SECONDS
+    if m.act.is_invoice { return staying(side, if is_hurt { .Hurt } else { .Idle }, since_point) }
+    match m.act.stunt {
+        .MovedStore => swap_stance(side, false, m.since)
+        .QuoteForm => staying(side, if is_hurt { .Hurt } else { .Idle }, since_point)
+        .MinimumOrder => {
+            if m.since < FLURRY_START || since_point >= 0.0 { return staying(side, .Idle, m.since) }
+            let shaking = (std.f64.sin(m.since * 60.0) * 3.0).to_i64()
+            Stance { x: FIGHTER_X[side] + shaking, ..staying(side, .Hurt, std.f64.fract(m.since * 6.0) * 0.2) }
+        }
+        _ => staying(side, .Idle, m.since)
+    }
+}
+
+pub fn Scene.act_stance(s: Scene, m: Moment, side: u64) -> Stance { if m.act.side == side { s.builder_stance(m) } else { rival_stance(m) } }
+
+/// The moment at which `side` goes down, for every way to go down but a hit of the other fighter.
+pub fn Scene.falls_at(s: Scene, side: u64) -> Option<f64> {
+    if s.hp_after[side] > 0.0 { return .None }
+    if s.has_draft() { return .Some(s.finale_at() + DRAFT_FALL) }
+    for i in 0..s.report.act_count {
+        let act = s.report.acts[i]
+        // Whoever lies under a door gets up once more before she goes down.
+        let point = if act.stunt == .LockedCheckout { DOOR_UP } else { act_point(act) }
+        if act.hp[side] <= 0.0 { return .Some(s.act_start(i) + point) }
+    }
+    if s.report.is_cut_short { return .Some(s.acts_end() + 0.3) }
+    if s.report.strikes[1 - side].damage > 0.0 { return .None }
+    .Some(s.impact_at() + RECOIL_DELAY)
+}
+
+/// Down for good. The last hit throws her home.
+pub fn Scene.fallen_stance(s: Scene, side: u64, clock: f64) -> Option<Stance> {
+    let .Some(start) = s.falls_at(side) else { return .None }
+    if clock < start { return .None }
+    let since = clock - start
+    let x = glide(s.standing_stance(side, start).x, FIGHTER_X[side], 0.0, TOSS_SECONDS, since)
+    .Some(Stance { action: if s.is_rejected(side) { .Flat } else { .Down }, clock: since, x, facing: facing_of(side) })
+}
+
+/// A sound that belongs to nobody.
+pub fn say(at: f64, sound: Sound) -> Cue { Cue { at, sound, fighter: 0 } }
+
+/// The sounds of an act, from its own start.
+pub fn act_cues(act: engine.Act, fighter: u64, foe: u64) -> Vec<Cue> {
+    let point = act_point(act)
+    if act.is_invoice { return [say(0.1, .Deal), say(point, .Bam), say(point + 0.2, .Lock)] }
+    match act.stunt {
+        .Rejected => [say(DARK_AT, .LightsOut), say(point - 0.55, .Whistle), say(point, .Kaboom), say(point + 0.02, .Stamp), say(point + 0.9, .Lose), Cue { at: point + 0.3, sound: .Knockout, fighter }]
+        .RunawayButton => [say(0.45, .Boing), Cue { at: 0.75, sound: .Run, fighter }, Cue { at: point - 0.12, sound: .BigSwing, fighter }, say(point + 0.2, .Denied), Cue { at: 2.4, sound: .Run, fighter }]
+        .LockedCheckout => [say(0.35, .Block), say(0.6, .Denied), say(1.0, .Denied), say(point, .Bam), say(point + 0.02, .Stamp), say(DOOR_UP, .Boing)]
+        .NetThirty => [say(0.2, .Deal), say(point, .Stamp), say(point + 0.5, .Clock), say(point + 0.9, .Clock)]
+        .PriceLeak => [say(0.2, .Slash), say(point, .Confirm), say(point + 0.5, .LevelUp)]
+        .Import => [say(0.3, .Whistle), say(0.8, .Pow), say(1.1, .Pow), say(point, .Bam), say(point + 0.5, .Glitch)]
+        .MinimumOrder => [Cue { at: 0.0, sound: .Run, fighter }, Cue { at: 0.4, sound: .Swing, fighter }, say(0.45, .Count), Cue { at: 1.2, sound: .Swing, fighter }, say(point, .Pow)]
+        .UnsentEmail => [say(0.3, .Boing), say(0.5, .Confirm), say(point, .Whistle), say(point + 0.7, .Denied)]
+        .DeletedStore => [say(0.2, .Count), say(point, .Slash), say(point + 0.1, .LightsOut)]
+        .StackedDiscounts => [say(0.3, .Lock), say(0.6, .Lock), say(0.9, .Lock), say(1.2, .Lock), say(point, .Stamp), say(point + 0.2, .Rest)]
+        .MovedStore => [Cue { at: 0.2, sound: .Run, fighter }, Cue { at: 0.2, sound: .Run, fighter: foe }, Cue { at: point - 0.12, sound: .BigSwing, fighter }, Cue { at: point, sound: .BigHit, fighter }, say(point + 0.02, .Bam), Cue { at: 2.3, sound: .Run, fighter }]
+        .QuoteForm => [Cue { at: 0.2, sound: .Talk, fighter: foe }, say(0.6, .Slash), Cue { at: 0.9, sound: .Talk, fighter: foe }, say(1.2, .Slash), Cue { at: 1.5, sound: .Talk, fighter: foe }, say(1.8, .Slash), say(point, .Lock)]
+        _ => [say(0.2, .Deal), say(0.8, .Think), say(point, .Stamp), say(point + 0.2, .Denied)]
+    }
+}

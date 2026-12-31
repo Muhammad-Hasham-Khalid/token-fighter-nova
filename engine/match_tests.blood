@@ -33,7 +33,7 @@ test "the same seed and the same picks give the same match" (seed: u64) {
 /// Every prompt that can drop.
 priv fn all_prompts() -> Vec<Prompt> {
     let prompts: Vec<Prompt> = []
-    for id in 0..TEMPLATE_COUNT {
+    for id in 0..TEMPLATE_COUNT + OWN_TEMPLATE_COUNT + SPEX_TEMPLATE_COUNT {
         for variant in 0..template(id).variant_count {
             for thing in 0..std.num.max(template(id).thing_count, 1) { prompts.push(Prompt { template: id, variant, thing }) }
         }
@@ -91,7 +91,7 @@ test "a side sees every prompt once before any comes again" (seed: u64) {
     for bag in 0u64..2 {
         let seen: Vec<u64> = []
         for number in 0..TEMPLATE_COUNT {
-            let id = prompt_at(seed, 0, bag * TEMPLATE_COUNT + number).template
+            let id = prompt_at(SHARED_DECK, seed, 0, bag * TEMPLATE_COUNT + number).template
             assert !seen.contains(id)
             seen.push(id)
         }
@@ -103,7 +103,7 @@ test "one prompt drops each round until the queue is full, and then none" {
     let first = waiting(m.sides[0])
     assert first.len() == START_PROMPTS && first != waiting(m.sides[1])
     let _ = m.resolve([.Nothing, .Guard])
-    assert waiting(m.sides[0])[QUEUE_SIZE - 1] == prompt_at(1, 0, START_PROMPTS)
+    assert waiting(m.sides[0])[QUEUE_SIZE - 1] == prompt_at(SHARED_DECK, 1, 0, START_PROMPTS)
     let full = waiting(m.sides[0])
     let _ = m.resolve([.Nothing, .Guard])
     assert full.len() == QUEUE_SIZE && waiting(m.sides[0]) == full
@@ -116,7 +116,7 @@ test "a used prompt leaves the queue, the others keep their order and a new one 
     let _ = m.resolve([.Slot(1), .Nothing])
     let after = waiting(m.sides[0])
     assert after[0] == before[0] && after[1] == before[2] && after[3] == before[4]
-    assert after.len() == START_PROMPTS && after[4] == prompt_at(1, 0, START_PROMPTS)
+    assert after.len() == START_PROMPTS && after[4] == prompt_at(SHARED_DECK, 1, 0, START_PROMPTS)
 }
 
 test "thinking mode opens at 8 energy and costs 3 more" {

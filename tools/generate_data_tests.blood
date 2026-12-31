@@ -24,6 +24,14 @@ test "a fighter without a real name stops the private build" {
     assert (try with_real_names([sample_fighter()], names)).is_err()
 }
 
+test "the builder and Spex keep their stage names in the private build, and need no real ones" {
+    let names: Map<str, str> = Map.new()
+    for skill in ["LiveEdit", "AllByHand"] {
+        let agent = FighterRow { stageName: "Stage 2", skill: skill.clone(), ..sample_fighter() }
+        assert fighters_source(with_real_names([agent], names)?).contains("Stage 2")
+    }
+}
+
 test "text is escaped so a prompt cannot break the source" {
     assert quoted("say \"hi\" for $$5") == "\"say \\\"hi\\\" for $$$$5\""
 }
@@ -36,13 +44,27 @@ priv fn sample_template(variants: Vec<VariantRow>) -> TemplateRow {
     TemplateRow { prompt: "Hi", isHard: false, freedom: 0.0, variants: variants.clone(), things: [] }
 }
 
+priv fn sample_own() -> Vec<OwnRow> {
+    [OwnRow { prompt: "Own $i", isHard: false, freedom: 0.0, variants: [VariantRow { count: "", answer: 1.0, thinking: 1.0 }], things: [], stunt: "Plain", result: "Oops" } for i in 0..SMALLEST_BAG]
+}
+
 test "a card list is refused when it is too short or a prompt has no size" {
     let variants: Vec<VariantRow> = [VariantRow { count: "", answer: 1.0, thinking: 1.0 }]
     let good = sample_template(variants)
     let enough: Vec<TemplateRow> = [good.clone(), good.clone(), good.clone(), good.clone(), good.clone(), good.clone()]
-    assert (try cards_source(enough)).is_ok()
+    assert (try cards_source(enough, sample_own(), sample_own())).is_ok()
     let short: Vec<TemplateRow> = [good.clone()]
-    assert (try cards_source(short)).is_err()
+    assert (try cards_source(short, sample_own(), sample_own())).is_err()
     let empty: Vec<TemplateRow> = [good.clone(), good.clone(), good.clone(), good.clone(), good.clone(), sample_template([])]
-    assert (try cards_source(empty)).is_err()
+    assert (try cards_source(empty, sample_own(), sample_own())).is_err()
+    assert (try cards_source(enough, [], sample_own())).is_err()
+    assert (try cards_source(enough, sample_own(), [])).is_err()
+}
+
+test "the prompts of the builder come after the shared ones, and those of Spex come last" {
+    let good = sample_template([VariantRow { count: "", answer: 1.0, thinking: 1.0 }])
+    let source = cards_source([good.clone() for _ in 0..SMALLEST_BAG], sample_own(), sample_own())?
+    assert source.contains("pub const TEMPLATE_COUNT: u64 = 6") && source.contains("pub const OWN_TEMPLATE_COUNT: u64 = 6")
+    assert source.contains("6 => Template {\n            prompt: \"Own 0\"") && source.contains("12 => Template {\n            prompt: \"Own 0\"")
+    assert source.contains("pub const SPEX_TEMPLATE_COUNT: u64 = 6")
 }

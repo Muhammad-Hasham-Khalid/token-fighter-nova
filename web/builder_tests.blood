@@ -1,0 +1,121 @@
+/// The show of the builder: her stunts, her endings and the modes that she is in.
+namespace web
+
+/// A round in which the builder on `side` sends her own prompt `index` and the other fighter does `answer`.
+priv fn stunt_scene(index: u64, side: u64, foe: u64, answer: engine.Pick, foe_hp: f64) -> Scene {
+    let fighters: [u64; 2] = if side == 0 { [BUILDER, foe] } else { [foe, BUILDER] }
+    let before = engine.Match.new(index + 1, fighters)
+    before.sides[side].queue[0] = engine.Prompt { template: engine.TEMPLATE_COUNT + index, variant: 0, thing: 0 }
+    for i in 0u64..2 { before.sides[i].energy = engine.MAX_ENERGY }
+    before.sides[1 - side].hp = foe_hp
+    let after = before
+    let picks: [engine.Pick; 2] = if side == 0 { [.Slot(0), answer] } else { [answer, .Slot(0)] }
+    let report = after.resolve(picks)
+    Scene.new(before, report, after)
+}
+
+/// Fails when a fighter jumps, or does not end at home with its real health.
+priv fn check_show(scene: Scene) {
+    let last = std.f64.ceil(scene.fight_seconds() * 60.0).to_u64()
+    for side in 0u64..2 {
+        let x = scene.stance(side, 0.0).x
+        assert scene.shown_hp(side, 0.0) == scene.report.hp_before[side]
+        for frame in 1..last + 1 {
+            let next = scene.stance(side, frame.to_f64() / 60.0).x
+            assert next - x <= 40 && x - next <= 40
+            x = next
+        }
+        assert x == FIGHTER_X[side]
+        assert scene.shown_hp(side, scene.fight_seconds()) == scene.hp_after[side]
+    }
+}
+
+test "in every stunt both fighters run and never jump, and end at home with their real health" {
+    let answers: [engine.Pick; 3] = [.Nothing, .Guard, .Slot(0)]
+    for index in 0..engine.OWN_TEMPLATE_COUNT { for side in 0u64..2 { for answer in answers {
+        check_show(stunt_scene(index, side, 1, answer, 90.0))
+        // Almost anything wins now, so this is where the drafts come from.
+        check_show(stunt_scene(index, side, 1, answer, 0.5))
+        check_show(stunt_scene(index, side, BUILDER, answer, 0.5))
+    } } }
+}
+
+test "every sound of a stunt has its place in the show" {
+    for index in 0..engine.OWN_TEMPLATE_COUNT {
+        let scene = stunt_scene(index, 0, 1, .Nothing, 0.5)
+        for cue in scene.cues() { assert cue.at >= 0.0 && cue.at <= scene.seconds() }
+    }
+}
+
+/// The match in this scene, seen from the last screen.
+priv fn ending_of(scene: Scene, outcome: engine.Outcome) -> Game {
+    let g = Game.new(1, 0, 0)
+    g.fighters = scene.fighters
+    g.bout = engine.Match.new(1, scene.fighters)
+    for side in 0u64..2 { g.bout.sides[side].hp = scene.hp_after[side] }
+    g.bout.outcome = outcome
+    g.scene = .Some(scene)
+    g
+}
+
+/// The number of the first own prompt with this stunt.
+priv fn index_of(stunt: engine.Stunt) -> u64 {
+    for index in 0..engine.OWN_TEMPLATE_COUNT { if engine.own_stunt(index) == stunt { return index } }
+    engine.OWN_TEMPLATE_COUNT
+}
+
+test "the last screen tells how she lost" {
+    let draft = ending_of(stunt_scene(index_of(.Plain), 0, 1, .Nothing, 0.5), .Won(1))
+    assert draft.ending_reason() == DRAFT_TITLE && draft.result_title() != "NOBODY WINS"
+    let rejected = ending_of(stunt_scene(index_of(.Rejected), 0, 1, .Nothing, 90.0), .Won(1))
+    assert rejected.ending_reason() == "APP REJECTED"
+    let mirror = ending_of(stunt_scene(index_of(.Rejected), 0, BUILDER, .Nothing, 90.0), .Draw)
+    assert mirror.result_title() == "NOBODY WINS"
+    assert MIRROR_TEXT == "Nobody wins. Two apps were installed."
+}
+
+test "a win never gets published" {
+    for step in 0u64..100 { assert published_share(step.to_f64() * DRAFT_SECONDS / 100.0) < 1.0 }
+}
+
+test "the builder under her boxes loses her turn without a key" {
+    let g = Game.new(3, 0, 0)
+    for _ in 0..4 { g.press(KEY_DOWN) }
+    g.press(KEY_ENTER)
+    while g.cursor != BUILDER { g.press(KEY_LEFT) }
+    g.press(KEY_ENTER)
+    g.press(KEY_RIGHT)
+    g.press(KEY_ENTER)
+    assert g.fighters == [BUILDER, 1]
+    while g.screen != .Pick { g.advance(0.05) }
+    g.bout.sides[0].is_buried = true
+    for _ in 0..20 { g.advance(0.05) }
+    assert g.picks[0] == .Some(.Nothing) && g.picks[1].is_none()
+}
+
+/// Plays a mode to its end with the builder on the left and any keys that work.
+priv fn play_to_the_end(menu_entry: u64, seed: u64) -> Game {
+    let g = Game.new(seed, 0, 0)
+    for _ in 0..menu_entry { g.press(KEY_DOWN) }
+    g.press(KEY_ENTER)
+    while g.cursor != BUILDER { g.press(KEY_LEFT) }
+    g.press(KEY_ENTER)
+    g.press(KEY_ENTER)
+    let frames: u64 = 0
+    while g.screen != .Ending && frames < 20000 {
+        if g.screen == .Pick { for letter in b"4321W" { g.press(letter.to_u32()) } }
+        g.advance(0.05)
+        frames += 1
+    }
+    g
+}
+
+test "she can be played in every mode, and loses in each of them" {
+    for menu_entry in [0u64, 1, 2, 3, 5] {
+        for seed in 1u64..5 {
+            let g = play_to_the_end(menu_entry, seed)
+            assert g.screen == .Ending && g.fighters[0] == BUILDER
+            assert g.bout.outcome == (if g.fighters[1] == BUILDER { engine.Outcome.Draw } else { engine.Outcome.Won(1) })
+        }
+    }
+}

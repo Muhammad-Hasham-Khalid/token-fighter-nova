@@ -7,9 +7,11 @@ pub enum Sound {
     Cursor, Confirm, Deal, Lock, Denied, Clock, Pow, Bam, Kaboom, Clash, Block
     Glitch, Slash, Lose, LevelUp, Rest, Count, Cheer, Think
     Talk, Charge, Swing, BigSwing, Hit, BigHit, Overclock, Knockout, Win, Run
+    /// These belong to the stunts of the builder and to the moves of Spex, so they have only one version.
+    Stamp, Zip, Boing, Whistle, LightsOut
 }
 
-const FIGHTER_STEP: u32 = 32
+const FIGHTER_STEP: u32 = 64
 
 priv fn Sound.number(s: Sound) -> u32 {
     match s {
@@ -42,6 +44,11 @@ priv fn Sound.number(s: Sound) -> u32 {
         .Knockout => 26
         .Win => 27
         .Run => 28
+        .Stamp => 29
+        .Zip => 30
+        .Boing => 31
+        .Whistle => 32
+        .LightsOut => 33
     }
 }
 

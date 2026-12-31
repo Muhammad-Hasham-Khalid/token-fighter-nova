@@ -21,6 +21,17 @@ pub const IMPACT_AT: f64 = CLASH_AT + FINISH_SECONDS
 const SWING_LEAD: f64 = 0.12
 pub const BIG_HIT: f64 = 36.0
 pub const MEDIUM_HIT: f64 = 18.0
+/// After a match that ended with a stunt there are no attacks, only time to take it in.
+const CUT_TAIL_SECONDS: f64 = 2.0
+/// After a stunt that nobody answered.
+const BREATH_SECONDS: f64 = 0.5
+/// Live Edit: the tote needs this long to swing on into her own face.
+pub const RECOIL_DELAY: f64 = 0.3
+/// Seconds after her fall: the tote lands on her head, and the SOLD OUT tag on both.
+const TOTE_AT: f64 = 1.0
+const TAG_AT: f64 = 1.23
+/// A long move gets its extra time from here to its hit, so the clock of the attacks runs slower.
+const SLOW_FROM: f64 = CLASH_AT + 0.2
 
 /// A finished round with all that the picture needs.
 @derive(Copy)
@@ -48,21 +59,77 @@ pub fn Scene.new(before: engine.Match, report: engine.RoundReport, after: engine
     }
 }
 
-pub fn Scene.has_prompt(s: Scene, side: u64) -> bool { s.report.strikes[side].kind == .Prompt }
+/// True when `side` sent a prompt, whatever came of it.
+pub fn Scene.has_answer(s: Scene, side: u64) -> bool { s.report.strikes[side].kind == .Prompt }
 
-/// True when both sides sent an answer.
-pub fn Scene.is_clash(s: Scene) -> bool { s.has_prompt(0) && s.has_prompt(1) }
+/// True when `side` attacks. A stunt is over before the attacks, and a longer stunt keeps the other
+/// side at home, because its answer lost the clash.
+pub fn Scene.is_attacking(s: Scene, side: u64) -> bool {
+    let has_stunt = s.report.strikes[side].stunt.replaces_hit()
+    let is_kept_away = s.report.strikes[1 - side].stunt.replaces_hit() && s.report.strikes[side].damage <= 0.0
+    s.has_answer(side) && !s.report.is_cut_short && !has_stunt && !is_kept_away
+}
 
-/// True when nobody did anything that could hurt.
-pub fn Scene.is_quiet(s: Scene) -> bool { !s.has_prompt(0) && !s.has_prompt(1) }
+/// True when both sides attack.
+pub fn Scene.is_clash(s: Scene) -> bool { s.is_attacking(0) && s.is_attacking(1) }
+
+/// True when nobody attacks.
+pub fn Scene.is_quiet(s: Scene) -> bool { !s.is_attacking(0) && !s.is_attacking(1) }
 
 /// True when the answer of `side` gets to the other fighter.
 pub fn Scene.goes_through(s: Scene, side: u64) -> bool {
-    s.has_prompt(side) && (!s.is_clash() || s.report.strikes[side].damage > 0.0)
+    s.is_attacking(side) && (!s.is_clash() || s.report.strikes[side].damage > 0.0)
 }
 
-/// Seconds until the last hit has been shown.
-pub fn Scene.fight_seconds(s: Scene) -> f64 { if s.is_quiet() { QUIET_SECONDS } else { IMPACT_AT + TAIL_SECONDS } }
+/// A number that is the same in each replay of the round, to choose a move with.
+priv fn Scene.draw_of(s: Scene, side: u64) -> u64 { s.report.strikes[side].tokens.to_u64() }
+
+/// The time that the longest move of this round needs on top.
+priv fn Scene.slow_seconds(s: Scene) -> f64 {
+    let most = 0.0
+    for side in 0u64..2 { if s.goes_through(side) { most = std.f64.max(most, extra_seconds(s.last_move(side))) } }
+    most
+}
+
+/// From the clock of the attacks to the same clock as if every move were short.
+pub fn Scene.slowed(s: Scene, clock: f64) -> f64 {
+    let extra = s.slow_seconds()
+    if clock <= SLOW_FROM || extra == 0.0 { return clock }
+    let span = IMPACT_AT - SLOW_FROM
+    if clock >= IMPACT_AT + extra { return clock - extra }
+    SLOW_FROM + (clock - SLOW_FROM) * span / (span + extra)
+}
+
+/// The other way round, and with the time of the acts: when something of the attacks is on the screen.
+priv fn Scene.shown_at(s: Scene, clock: f64) -> f64 {
+    let extra = s.slow_seconds()
+    let span = IMPACT_AT - SLOW_FROM
+    let passed = std.f64.clamp((clock - SLOW_FROM) / span, 0.0, 1.0)
+    clock + passed * extra + s.acts_seconds()
+}
+
+/// The moment of the last hit.
+pub fn Scene.impact_at(s: Scene) -> f64 { s.shown_at(IMPACT_AT) }
+
+/// The moment after which nothing about the round is a secret anymore.
+pub fn Scene.judged_at(s: Scene) -> f64 {
+    if !s.is_quiet() { return s.impact_at() }
+    if s.report.act_count == 0 { return REVEAL_SECONDS }
+    let last = s.report.act_count - 1
+    s.act_start(last) + act_point(s.report.acts[last])
+}
+
+pub fn Scene.has_draft(s: Scene) -> bool { s.report.is_draft[0] || s.report.is_draft[1] }
+
+/// Seconds until the acts and the attacks are over. A win that is only a draft gets its party then.
+pub fn Scene.finale_at(s: Scene) -> f64 {
+    if s.report.is_cut_short { return s.acts_end() + CUT_TAIL_SECONDS }
+    if !s.is_quiet() { return s.impact_at() + TAIL_SECONDS }
+    if s.report.act_count > 0 { s.acts_end() + BREATH_SECONDS } else { QUIET_SECONDS }
+}
+
+/// Seconds until all of the round has been shown.
+pub fn Scene.fight_seconds(s: Scene) -> f64 { s.finale_at() + (if s.has_draft() { DRAFT_SECONDS } else { 0.0 }) }
 
 pub fn Scene.seconds(s: Scene) -> f64 {
     s.fight_seconds() + (if s.is_waking[0] || s.is_waking[1] { OVERCLOCK_SECONDS } else { 0.0 })
@@ -85,24 +152,38 @@ pub fn Scene.shown_energy(s: Scene, side: u64, before: u64, clock: f64) -> u64 {
     before - std.f64.round(strike.cost.to_f64() * std.f64.sqrt(share)).to_u64()
 }
 
-/// The health to show for `side`. It goes down only after the hit lands.
-pub fn Scene.shown_hp(s: Scene, side: u64, clock: f64) -> f64 {
-    std.f64.lerp(s.report.hp_before[side], s.hp_after[side], std.f64.clamp((clock - IMPACT_AT) / DRAIN_SECONDS, 0.0, 1.0))
-}
+priv fn drained(from: f64, to: f64, since: f64) -> f64 { std.f64.lerp(from, to, std.f64.clamp(since / DRAIN_SECONDS, 0.0, 1.0)) }
 
-/// Seconds since `side` was knocked out, if it was.
-pub fn Scene.knockout_clock(s: Scene, side: u64, clock: f64) -> Option<f64> {
-    if s.hp_after[side] > 0.0 { .None } else { .Some(clock - IMPACT_AT) }
+/// The health to show for `side`. It changes only when an act or a hit lands. Who wins a draft keeps
+/// her health until the draft fails.
+pub fn Scene.shown_hp(s: Scene, side: u64, clock: f64) -> f64 {
+    let hp = s.report.hp_before[side]
+    let waits = s.has_draft() && s.hp_after[side] <= 0.0
+    for i in 0..s.report.act_count {
+        let act = s.report.acts[i]
+        if !waits || act.hp[side] > 0.0 { hp = drained(hp, act.hp[side], clock - s.act_start(i) - act_point(act)) }
+    }
+    let is_recoil = s.report.strikes[side].recoil > 0.0
+    if waits {
+        if s.report.is_draft[1 - side] { hp = drained(hp, std.f64.min(hp, engine.DRAFT_HP), clock - s.impact_at()) }
+        return drained(hp, s.hp_after[side], clock - s.finale_at() - DRAFT_FALL)
+    }
+    let start = if s.report.is_cut_short { s.acts_end() + 0.3 } else if is_recoil { s.impact_at() + RECOIL_DELAY } else { s.impact_at() }
+    drained(hp, s.hp_after[side], clock - start)
 }
 
 pub fn is_long(strike: engine.Strike) -> bool { strike.tokens >= engine.LONG_ANSWER }
 
 /// True when `side` lands two moves on a target that does not strike back.
-pub fn Scene.is_combo(s: Scene, side: u64) -> bool { s.has_prompt(side) && !s.is_clash() && is_long(s.report.strikes[side]) }
+pub fn Scene.is_combo(s: Scene, side: u64) -> bool { s.is_attacking(side) && !s.is_clash() && is_long(s.report.strikes[side]) }
+
+/// The first of two moves, or the only one.
+pub fn Scene.first_move(s: Scene, side: u64) -> Action { opening_move(s.fighters[side], s.draw_of(side)) }
 
 /// The move that does the damage.
 pub fn Scene.last_move(s: Scene, side: u64) -> Action {
-    if s.is_clash() || s.is_combo(side) { .Finisher } else { .First }
+    if !s.is_clash() && !s.is_combo(side) { return s.first_move(side) }
+    closing_move(s.fighters[side], s.draw_of(side), s.report.strikes[1 - side].kind == .Guard)
 }
 
 pub fn hit_sound(damage: f64) -> Sound {
@@ -110,17 +191,26 @@ pub fn hit_sound(damage: f64) -> Sound {
     if damage >= MEDIUM_HIT { .Bam } else { .Pow }
 }
 
-/// The sounds that belong to what one side did.
-priv fn Scene.side_cues(s: Scene, side: u64) -> Vec<Cue> {
+/// The sounds before the attacks: the voices and the race of the tokens.
+priv fn Scene.opening_cues(s: Scene, side: u64) -> Vec<Cue> {
     let fighter = s.fighters[side]
     let strike = s.report.strikes[side]
     // Two voices at the same moment cannot be told apart.
     let cues: Vec<Cue> = [Cue { at: 0.15 + side.to_f64() * 0.4, sound: .Talk, fighter }]
-    if strike.kind == .Nothing { cues.push(Cue { at: REVEAL_SECONDS, sound: .Rest, fighter }) }
+    if strike.kind == .Nothing && !strike.is_buried { cues.push(Cue { at: REVEAL_SECONDS, sound: .Rest, fighter }) }
     if strike.kind != .Prompt { return cues }
     cues.push(Cue { at: REVEAL_SECONDS, sound: .Charge, fighter })
     if strike.is_thinking { cues.push(Cue { at: REVEAL_SECONDS, sound: .Think, fighter: 0 }) }
     if !strike.is_right { cues.push(Cue { at: LAUNCH_AT - 0.5, sound: .Glitch, fighter }) }
+    cues
+}
+
+/// The sounds of the attack of one side, on the clock of the attacks.
+priv fn Scene.attack_cues(s: Scene, side: u64) -> Vec<Cue> {
+    let fighter = s.fighters[side]
+    let strike = s.report.strikes[side]
+    let cues: Vec<Cue> = []
+    if !s.is_attacking(side) { return cues }
     let has_two_moves = s.is_clash() || s.is_combo(side)
     cues.push(Cue { at: if has_two_moves { LAUNCH_AT } else { CLASH_AT - 0.3 }, sound: .Run, fighter })
     if has_two_moves { cues.push(Cue { at: CLASH_AT - SWING_LEAD, sound: .Swing, fighter }) }
@@ -131,18 +221,41 @@ priv fn Scene.side_cues(s: Scene, side: u64) -> Vec<Cue> {
     if s.report.strikes[1 - side].kind == .Guard { cues.push(Cue { at: IMPACT_AT, sound: .Block, fighter }) }
     cues.push(Cue { at: IMPACT_AT + 0.02, sound: hit_sound(strike.damage), fighter })
     if strike.damage >= BIG_HIT { cues.push(Cue { at: IMPACT_AT + 0.15, sound: .Cheer, fighter: 0 }) }
+    match s.last_move(side) {
+        .DoubleStrike => cues.push(Cue { at: IMPACT_AT - 0.28, sound: .Hit, fighter })
+        .CableFlip => { cues.push(say(IMPACT_AT - 0.31, .Zip)); cues.push(say(IMPACT_AT - 0.17, .Boing)) }
+        .FaxThrow => { cues.push(say(IMPACT_AT - 0.3, .Lock)); cues.push(say(IMPACT_AT + 0.04, .Stamp)) }
+        _ => {}
+    }
+    if strike.recoil > 0.0 { cues.push(Cue { at: IMPACT_AT + RECOIL_DELAY, sound: .Boing, fighter: 0 }) }
     cues
 }
 
 /// All sounds of a round.
 pub fn Scene.cues(s: Scene) -> Vec<Cue> {
-    let cues = s.side_cues(0)
-    for cue in s.side_cues(1) { cues.push(cue) }
-    if !s.is_quiet() { cues.push(Cue { at: REVEAL_SECONDS, sound: .Count, fighter: 0 }) }
-    if s.is_clash() { cues.push(Cue { at: CLASH_AT, sound: .Clash, fighter: 0 }) }
+    let cues = s.opening_cues(0)
+    for cue in s.opening_cues(1) { cues.push(cue) }
     for side in 0u64..2 {
-        if s.hp_after[side] <= 0.0 { cues.push(Cue { at: IMPACT_AT + 0.25, sound: .Knockout, fighter: s.fighters[side] }) }
-        if s.is_waking[side] { cues.push(Cue { at: s.fight_seconds(), sound: .Overclock, fighter: s.fighters[side] }) }
+        for cue in s.attack_cues(side) { cues.push(Cue { at: s.shown_at(cue.at), ..cue }) }
+    }
+    if s.has_answer(0) || s.has_answer(1) { cues.push(Cue { at: REVEAL_SECONDS, sound: .Count, fighter: 0 }) }
+    if s.is_clash() { cues.push(Cue { at: s.shown_at(CLASH_AT), sound: .Clash, fighter: 0 }) }
+    for i in 0..s.report.act_count {
+        let act = s.report.acts[i]
+        for cue in act_cues(act, s.fighters[act.side], s.fighters[1 - act.side]) { cues.push(Cue { at: cue.at + s.act_start(i), ..cue }) }
+    }
+    if s.has_draft() { for cue in draft_cues() { cues.push(Cue { at: cue.at + s.finale_at(), ..cue }) } }
+    for side in 0u64..2 {
+        let fighter = s.fighters[side]
+        if s.hp_after[side] <= 0.0 && !s.is_rejected(side) {
+            let at = s.falls_at(side) ?? s.impact_at()
+            cues.push(Cue { at: at + 0.25, sound: .Knockout, fighter })
+            if fighter == BUILDER {
+                cues.push(Cue { at: at + TOTE_AT, sound: .Pow, fighter: 0 })
+                cues.push(Cue { at: at + TAG_AT, sound: .Stamp, fighter: 0 })
+            }
+        }
+        if s.is_waking[side] { cues.push(Cue { at: s.fight_seconds(), sound: .Overclock, fighter }) }
     }
     cues
 }

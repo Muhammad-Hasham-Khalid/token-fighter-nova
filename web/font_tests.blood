@@ -1,7 +1,7 @@
 namespace web
 
 test "every prompt fits in its place in the lane in two lines" {
-    for id in 0..engine.TEMPLATE_COUNT {
+    for id in 0..(engine.TEMPLATE_COUNT + engine.OWN_TEMPLATE_COUNT + engine.SPEX_TEMPLATE_COUNT) {
         let shape = engine.template(id)
         for variant in 0..shape.variant_count {
             for thing in 0..std.num.max(shape.thing_count, 1) {
@@ -12,6 +12,17 @@ test "every prompt fits in its place in the lane in two lines" {
             }
         }
     }
+}
+
+test "what became of each prompt of the builder and of Spex fits below the fighters" {
+    for id in 0..(engine.OWN_TEMPLATE_COUNT + engine.SPEX_TEMPLATE_COUNT) {
+        let prompt = engine.Prompt { template: engine.TEMPLATE_COUNT + id, variant: 0, thing: 0 }
+        assert !prompt.result().is_empty() && Font.Body.width(prompt.result()) <= TOAST_WIDTH
+    }
+}
+
+test "every name fits on one line of the details" {
+    for id in 0..engine.FIGHTER_COUNT { assert Font.Label.width(engine.fighter(id).name) <= NAME_WIDTH }
 }
 
 test "the lines of every fighter fit on the screen" {

@@ -1,4 +1,5 @@
 /// The random prompts of each side. A side never sees a template again before it has seen all others.
+/// The builder and Spex have decks of their own, and everyone else shares one.
 namespace engine
 
 const BAG_STREAM: u64 = 16
@@ -13,12 +14,28 @@ pub fn round_rng(seed: u64, round: u64, stream: u64) -> std.rand.Rng {
 /// A number from 0 to 1, without 1.
 pub fn unit(mut rng: std.rand.Rng) -> f64 { (rng.next() >> 11).to_f64() / 9007199254740992.0 }
 
-/// All templates in random order.
-priv fn shuffled_bag(seed: u64, side: u64, bag: u64) -> Vec<u64> {
-    let order: Vec<u64> = [id for id in 0..TEMPLATE_COUNT]
+/// The templates from `first` on that a fighter can get.
+@derive(Copy)
+pub struct Deck { pub first: u64, pub count: u64 }
+
+pub const SHARED_DECK: Deck = Deck { first: 0, count: TEMPLATE_COUNT }
+pub const OWN_DECK: Deck = Deck { first: TEMPLATE_COUNT, count: OWN_TEMPLATE_COUNT }
+pub const SPEX_DECK: Deck = Deck { first: TEMPLATE_COUNT + OWN_TEMPLATE_COUNT, count: SPEX_TEMPLATE_COUNT }
+
+pub fn deck_of(id: u64) -> Deck {
+    match fighter(id).skill {
+        .LiveEdit => OWN_DECK
+        .AllByHand => SPEX_DECK
+        _ => SHARED_DECK
+    }
+}
+
+/// All templates of a deck in random order.
+priv fn shuffled_bag(deck: Deck, seed: u64, side: u64, bag: u64) -> Vec<u64> {
+    let order: Vec<u64> = [deck.first + place for place in 0..deck.count]
     let rng = round_rng(seed, bag, BAG_STREAM + side)
-    for i in 0..(TEMPLATE_COUNT - 1) {
-        let other = i + rng.below(TEMPLATE_COUNT - i)
+    for i in 0..(deck.count - 1) {
+        let other = i + rng.below(deck.count - i)
         let kept = order[i]
         order[i] = order[other]
         order[other] = kept
@@ -26,11 +43,11 @@ priv fn shuffled_bag(seed: u64, side: u64, bag: u64) -> Vec<u64> {
     order
 }
 
-/// The prompt that drops as number `number` (from 0) for a side. It depends only on the seed, so a
-/// server can check it.
-pub fn prompt_at(seed: u64, side: u64, number: u64) -> Prompt {
-    let order = shuffled_bag(seed, side, number / TEMPLATE_COUNT)
-    let id = order[number % TEMPLATE_COUNT]
+/// The prompt that drops as number `number` (from 0) for a side. It depends only on the seed and the
+/// deck, so a server can check it.
+pub fn prompt_at(deck: Deck, seed: u64, side: u64, number: u64) -> Prompt {
+    let order = shuffled_bag(deck, seed, side, number / deck.count)
+    let id = order[number % deck.count]
     let rng = round_rng(seed, number, DETAIL_STREAM + side)
     let shape = template(id)
     let variant = rng.below(shape.variant_count)

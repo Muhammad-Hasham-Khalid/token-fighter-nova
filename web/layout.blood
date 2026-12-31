@@ -70,12 +70,13 @@ pub fn switch_region(index: u64) -> Region {
     Region { x: 786, y: 12 + index.to_i64() * 38, width: 162, height: 30 }
 }
 
-pub const GRID_COLUMNS: u64 = 4
+pub const GRID_COLUMNS: u64 = 5
+pub const GRID_ROWS: u64 = 3
 
 pub fn fighter_region(index: u64) -> Region {
     let column = (index % GRID_COLUMNS).to_i64()
     let row = (index / GRID_COLUMNS).to_i64()
-    Region { x: 16 + column * 130, y: 70 + row * 156, width: 124, height: 150 }
+    Region { x: 14 + column * 105, y: 70 + row * 156, width: 100, height: 150 }
 }
 
 /// The large description of the fighter under the cursor.

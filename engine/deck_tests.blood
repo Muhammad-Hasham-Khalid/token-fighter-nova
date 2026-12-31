@@ -1,0 +1,31 @@
+namespace engine
+
+priv fn spex() -> u64 {
+    for id in 0..FIGHTER_COUNT { if fighter(id).skill == .AllByHand { return id } }
+    FIGHTER_COUNT
+}
+
+test "Spex gets only her own prompts, and nobody else gets them" {
+    for id in 0..FIGHTER_COUNT {
+        for seed in 0u64..20 { for number in 0u64..60 {
+            assert (prompt_at(deck_of(id), seed, id % 2, number).stunt() == .Solved) == (id == spex())
+        } }
+    }
+}
+
+test "no prompt of Spex is a stunt, and each one says what it solved" {
+    for index in 0..SPEX_TEMPLATE_COUNT {
+        let prompt = Prompt { template: SPEX_DECK.first + index, variant: 0, thing: 0 }
+        assert prompt.stunt() == .Solved && !prompt.stunt().replaces_hit() && !prompt.result().is_empty()
+    }
+}
+
+test "Spex can win, and the builder still cannot win against her" {
+    let wins: u64 = 0
+    for seed in 0u64..60 {
+        let m = Match.new(seed, [spex(), 1])
+        while m.outcome == .Playing { let _ = m.resolve([computer_pick(m, 0, .Medium, History.new()), computer_pick(m, 1, .Medium, History.new())]) }
+        if m.outcome == .Won(0) { wins += 1 }
+    }
+    assert wins > 10 && wins < 50
+}

@@ -8,6 +8,7 @@ Run it after a change in art/: uv run tools/bake_art.py
 Both results are committed, so a normal build does not need Python.
 """
 
+import json
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -44,10 +45,39 @@ FIGHTERS = [
     ("medieval-king-pack", 2, 6, ("attack1", 3), ("attack2", 3)),
     ("hero-knight", 3, 11, ("attack1", 3), ("attack2", 3)),
     ("wizard-pack", 2, 6, ("attack1", 4), ("attack2", 5)),
+    ("shelly-cartwrong", 2, 8, ("attack1", 3), ("attack2", 6)),
+    ("spex", 2, 8, ("attack1", 3), ("attack2", 3)),
 ]
+# The fighters that tools/agents draws. A tote or a cable can touch the floor too, so the point between
+# their feet cannot be measured. It comes from tools/agents/rig.py.
+KNOWN_FEET = {"shelly-cartwrong": (96, 156), "spex": (96, 156)}
+# How far from its target the art of an agent stands, in sprite pixels.
+STANDS = {
+    ("shelly-cartwrong", "attack1"): 62, ("shelly-cartwrong", "attack2"): 72,
+    ("spex", "attack1"): 57, ("spex", "attack2"): 47, ("spex", "low-jab"): 60, ("spex", "cable-strike"): 77,
+    ("spex", "backflip-kick"): 61, ("spex", "front-flip-kick"): 70, ("spex", "double-strike"): 74, ("spex", "cable-flip"): 78,
+}
+# Frames that stay for longer than one step: how many steps each frame of a sheet gets.
+STEPS = {
+    ("shelly-cartwrong", "death"): (1, 2, 2, 2, 1, 1, 1, 2, 1, 2, 1, 1), ("spex", "death"): (1, 1, 2, 2, 2, 1, 1, 2, 2, 2),
+    ("spex", "rest"): (3, 2, 3, 3, 3, 3, 3, 3),
+}
 # The names of the other actions in the packs. The first file that exists is used.
 HURT = ["takehit", "gethit", "hit"]
 RUN = ["run", "move"]
+# Actions that only some packs have. The others stand still instead.
+EXTRAS = ["guard", "rest", "flat"]
+# More attacks, each with the frame in which it hits. Nobody has all of them.
+MORE_ATTACKS = [
+    ("own-goal", 4), ("low-jab", 2), ("cable-strike", 4), ("backflip-kick", 3), ("front-flip-kick", 5),
+    ("double-strike", 6), ("cable-flip", 8), ("fax-throw", 7),
+]
+# The props of the builder and of Spex, and how many frames each one has. The names become constants. The second half
+# of the button and the door is for a builder who looks to the left.
+PROPS = [
+    ("builder/stamp", 1), ("builder/rejected", 1), ("builder/button", 10), ("builder/door", 10), ("builder/carton", 1),
+    ("builder/envelope", 2), ("spex/fax", 1), ("spex/page", 1),
+]
 # The order of the Font enum in web/font.blood.
 FONTS = [
     ("BarlowSemiCondensed-SemiBold.ttf", 17),
@@ -68,10 +98,15 @@ class Packer:
 
     def __init__(self):
         self.pictures = []
+        self.places = {}
 
     def add(self, picture):
-        self.pictures.append(picture)
-        return len(self.pictures) - 1
+        """Two pictures that look the same share one place."""
+        key = (picture.size, picture.tobytes())
+        if key not in self.places:
+            self.places[key] = len(self.pictures)
+            self.pictures.append(picture)
+        return self.places[key]
 
     def pack(self):
         places = {}
@@ -109,27 +144,37 @@ def first_file(base, names):
     return next(base / f"{name}.png" for name in names if (base / f"{name}.png").exists())
 
 
-def bake_fighter(packer, fighter, frames_out, actions_out):
-    """Returns the frame of both hits, and how far each one reaches on the screen."""
+def bake_fighter(packer, fighter, frames_out, actions_out, strikes_out):
+    """Adds the frames of each action. An attack also gets its strike: the frame that hits, how far it
+    reaches on the screen, and how far from the target it has to stand, or 0 when the reach decides."""
     folder, scale, idle_count, first, finisher = fighter
     base = ART / "fighters" / folder
     idle = Image.open(base / "idle.png")
     frame_width = idle.width // idle_count
-    anchor_x, anchor_y = feet(cut_frames(base / "idle.png", frame_width))
+    anchor_x, anchor_y = KNOWN_FEET.get(folder) or feet(cut_frames(base / "idle.png", frame_width))
     # The order of the Action enum in web/sprite.blood.
-    actions = [["idle"], [first[0]], [finisher[0]], HURT, ["death"], RUN]
-    reaches = {}
+    actions = [["idle"], [first[0]], [finisher[0]], HURT, ["death"], RUN, *([name] for name in EXTRAS), *([name] for name, _ in MORE_ATTACKS)]
+    hits = {1: first[1], 2: finisher[1], **{9 + place: hit for place, (_, hit) in enumerate(MORE_ATTACKS)}}
+    optional = {*EXTRAS, *(name for name, _ in MORE_ATTACKS)}
+    standing = len(actions_out)
     for index, names in enumerate(actions):
+        if names[0] in optional and not (base / f"{names[0]}.png").exists():
+            actions_out.append(actions_out[standing])
+            strikes_out.append((0, 0, 0))
+            continue
         start = len(frames_out)
-        for frame in cut_frames(first_file(base, names), frame_width):
+        reach = 0
+        steps = STEPS.get((folder, names[0]))
+        for number, frame in enumerate(cut_frames(first_file(base, names), frame_width)):
             box = frame.getbbox()
             if box is None:
                 continue
-            number = len(frames_out) - start
-            reaches[index, number] = (box[2] - anchor_x) * scale
-            frames_out.append((packer.add(frame.crop(box)), box[0] - anchor_x, box[1] - anchor_y))
+            if number == hits.get(index):
+                reach = (box[2] - anchor_x) * scale
+            row = (packer.add(frame.crop(box)), box[0] - anchor_x, box[1] - anchor_y)
+            frames_out.extend([row] * (steps[number] if steps else 1))
         actions_out.append((start, len(frames_out) - start))
-    return first[1], finisher[1], reaches[1, first[1]], reaches[2, finisher[1]]
+        strikes_out.append((hits.get(index, 0), reach, STANDS.get((folder, names[0]), 0) * scale))
 
 
 def bake_bolt(packer):
@@ -171,6 +216,16 @@ def bake_stage(packer):
     return packer.add(scene.convert("RGBA"))
 
 
+def bake_props(packer):
+    """The frames of a prop keep their full size, so they all have the same place on the screen."""
+    baked = []
+    for name, count in PROPS:
+        path = ART / "effects" / f"{name}.png"
+        width = Image.open(path).width // count
+        baked.append((Path(name).name, [packer.add(frame) for frame in cut_frames(path, width)]))
+    return baked
+
+
 def table(name, kind, rows):
     width = len(rows[0])
     body = "".join(f"    [{', '.join(map(str, row))}],\n" for row in rows)
@@ -179,13 +234,16 @@ def table(name, kind, rows):
 
 def main():
     packer = Packer()
-    frames, actions, glyphs = [], [], []
+    frames, actions, strikes, glyphs = [], [], [], []
     stage = bake_stage(packer)
-    strikes = [bake_fighter(packer, fighter, frames, actions) for fighter in FIGHTERS]
+    for fighter in FIGHTERS:
+        bake_fighter(packer, fighter, frames, actions, strikes)
+    held = json.loads((ART / "fighters/spex/held.json").read_text())
     measures = [bake_font(packer, name, size, glyphs) for name, size in FONTS]
     bolt = bake_bolt(packer)
     arrow = Image.open(ART / "effects/arrow.png").convert("RGBA")
     arrow = packer.add(arrow.crop(arrow.getbbox()))
+    props = bake_props(packer)
     atlas, places = packer.pack()
 
     def region(index):
@@ -214,12 +272,17 @@ def main():
         + table("ACTIONS", "u64", actions)
         + "/// Atlas x, y, width, height, then the offset from the feet.\n"
         + table("FRAMES", "i64", frame_rows)
-        + "/// For each fighter the frame in which the first move and the finisher hit, then how far each\n"
-        + "/// of them reaches from the feet on the screen.\n"
+        + "/// For each action of each fighter the frame that hits, how far it reaches from the feet on the\n"
+        + "/// screen, and how far from the target the fighter stands for it, or 0 when the reach decides.\n"
         + table("STRIKES", "i64", strikes)
+        + "/// Where the cable of Spex holds the other fighter in each frame: ahead of her, turned by so many\n"
+        + "/// degrees, and below its place on the floor.\n"
+        + table("HELD", "i64", held)
         + "/// The energy sign and the arrow of the archer: x, y, width, height.\n"
         + f"pub const BOLT: [i64; 4] = [{', '.join(map(str, region(bolt)))}]\n"
         + f"pub const ARROW: [i64; 4] = [{', '.join(map(str, region(arrow)))}]\n\n"
+        + "/// The props of the builder and of Spex: x, y, width, height of each frame.\n"
+        + "".join(table(name.upper(), "i64", [region(index) for index in frames]) for name, frames in props)
         + "/// Atlas x, y, width, height, then the offset from the pen and the advance.\n"
         + table("GLYPHS", "i64", glyph_rows).rstrip()
         + "\n"

@@ -1,7 +1,9 @@
 namespace engine
 
-/// Each pair of fighters plays three times.
-const MATCHES: u64 = 432
+/// How many fighters can win.
+const WINNERS: u64 = FIGHTER_COUNT - 1
+/// Each pair of them plays three times.
+const MATCHES: u64 = WINNERS * WINNERS * 3
 
 test "the computer only picks what it can do" (seed: u64) {
     for energy in 0..=MAX_ENERGY {
@@ -33,12 +35,22 @@ test "Hard learns habits: it hits a player who always rests, and is careful with
     assert resting > attacking
 }
 
+/// The fighter who can win at place `number`, going round.
+priv fn winner_at(number: u64) -> u64 {
+    let able: Vec<u64> = [id for id in 0..FIGHTER_COUNT if !never_wins(id)]
+    able[number % able.len()]
+}
+
+test "one fighter never wins" {
+    assert [id for id in 0..FIGHTER_COUNT if never_wins(id)].len() == 1
+}
+
 /// Counts wins of side 0 and rounds over many matches, with the fighters going round.
 priv fn play_many(levels: [Level; 2]) -> (u64, u64) {
     let wins: u64 = 0
     let rounds: u64 = 0
     for seed in 0..MATCHES {
-        let m = Match.new(seed, [seed % FIGHTER_COUNT, seed / FIGHTER_COUNT % FIGHTER_COUNT])
+        let m = Match.new(seed, [winner_at(seed), winner_at(seed / WINNERS)])
         let histories: [History; 2] = [History.new(), History.new()]
         while m.outcome == .Playing {
             let picks: [Pick; 2] = [

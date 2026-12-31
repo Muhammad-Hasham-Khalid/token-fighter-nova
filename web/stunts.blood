@@ -1,0 +1,411 @@
+/// The pictures of the stunts: what falls, runs, floats and gets stamped while the builder works.
+namespace web
+
+const PROP_SCALE: i64 = 2
+const STAMP_SCALE: i64 = 4
+const PAPER_WHITE: u32 = 0xfdfaf0
+const CARTON_COLOR: u32 = 0xc58a55
+const VOID: u32 = 0x15121f
+/// How far the feet of the button and the edge of the door are from the edge of their pictures.
+const DOOR_ANCHOR: i64 = 98
+/// The pile on a buried builder: the cartons of each row, from the floor up.
+const PILE: [i64; 3] = [5, 4, 3]
+const RAIN_OF_CARTONS: u64 = 46
+/// The words that say what became of a prompt, below the fighters.
+pub const TOAST_WIDTH: i64 = 500
+
+/// A picture with its lower edge at `y`. `anchor` is the column that belongs at `x`, for one who looks right.
+@derive(Copy)
+struct Prop { part: [i64; 4], x: i64, y: i64, anchor: i64, facing: i64, scale: i64, opacity: u32 }
+
+priv fn Prop.draw(p: Prop, mut c: Canvas) {
+    let anchor = if p.facing > 0 { p.anchor } else { p.part[2] - p.anchor }
+    c.picture(p.part, p.x - anchor * p.scale, p.y - p.part[3] * p.scale, Look { opacity: p.opacity, ..Look.plain(p.scale) })
+}
+
+priv fn centered(part: [i64; 4], x: i64, y: i64) -> Prop {
+    Prop { part, x, y, anchor: part[2] / 2, facing: 1, scale: PROP_SCALE, opacity: FULL }
+}
+
+/// From 0 to 1 while `since` goes from `start` to `end`.
+priv fn progress(start: f64, end: f64, since: f64) -> f64 { std.f64.clamp((since - start) / (end - start), 0.0, 1.0) }
+
+/// A fall from `height` above the floor that gets faster: how far it still has to go.
+priv fn above(height: f64, start: f64, end: f64, since: f64) -> i64 {
+    let share = progress(start, end, since)
+    (height * (1.0 - share * share)).to_i64()
+}
+
+/// The cartons on top of her. Only her hair looks out.
+priv fn draw_pile(mut c: Canvas, x: i64, facing: i64) {
+    for row in 0u64..3 {
+        for i in 0..PILE[row] {
+            let shift = (scatter(row * 7 + i.to_u64()) * 8.0).to_i64() - 4
+            let left = x - 22 * facing + (2 * i - PILE[row] + 1) * 22 + shift
+            centered(CARTON[0], left, FLOOR_Y + 4 - row.to_i64() * 36).draw(mut c)
+        }
+    }
+}
+
+/// Everything that lies on `side` right now: the import of this round or of the last one. A hit sweeps it away.
+pub fn draw_burial(mut c: Canvas, scene: Scene, side: u64, clock: f64) {
+    let is_new = scene.since_stunt(side, .Import, clock) is .Some(since) && since >= 0.1
+    if !is_new && !scene.report.strikes[side].is_buried { return }
+    let since_hit = clock - scene.impact_at()
+    if scene.report.strikes[1 - side].damage > 0.0 && since_hit >= 0.0 {
+        return draw_shards(mut c, FIGHTER_X[side], -facing_of(side), 6, CARTON_COLOR, 40.0, since_hit)
+    }
+    draw_pile(mut c, FIGHTER_X[side], facing_of(side))
+}
+
+/// The same between two rounds.
+pub fn draw_buried(mut c: Canvas, side: u64) { draw_pile(mut c, FIGHTER_X[side], facing_of(side)) }
+
+/// Where a store used to be. `share` is the part of the street that is gone, from the right.
+pub fn draw_void(mut c: Canvas, share: f64) {
+    let left = ((1.0 - share) * WIDTH.to_f64()).to_i64()
+    c.rect(left, 0, WIDTH - left, HEIGHT, VOID)
+    for x in 0i64..24 { if x * 40 >= left { c.rect(x * 40, 0, 1, HEIGHT, 0x2c2640) } }
+    for y in 0i64..14 { c.rect(left, y * 40 + 22, WIDTH - left, 1, 0x2c2640) }
+    if share < 1.0 { return c.rect(left - 3, 0, 6, HEIGHT, 0x7df0c0) }
+    c.rect(0, FLOOR_Y + 2, WIDTH, 2, 0x4b4168)
+    c.shout(.Shout, WIDTH / 2, 214, "404", 0x4b4168)
+    c.shout(.Label, WIDTH / 2, 300, "STORE NOT FOUND", 0x5d5280)
+}
+
+/// The street behind a round with stunts: gone, on the move, or as always.
+pub fn Game.draw_background(g: Game, mut c: Canvas, scene: Scene, clock: f64) {
+    for side in 0u64..2 {
+        if g.before.sides[side].has_no_store { return draw_void(mut c, 1.0) }
+    }
+    g.draw_street(mut c)
+    for side in 0u64..2 {
+        if scene.since_stunt(side, .MovedStore, clock) is .Some(since) {
+            let moved = (std.f64.smoothstep(-1.5, -0.4, since) * WIDTH.to_f64()).to_i64() * facing_of(side)
+            if moved != 0 && moved != WIDTH && moved != -WIDTH {
+                c.picture(STAGE_REGION, -moved, STAGE_Y, Look.plain(2))
+                c.picture(STAGE_REGION, -moved + WIDTH * facing_of(side), STAGE_Y, Look.plain(2))
+            }
+        }
+        if scene.since_stunt(side, .DeletedStore, clock) is .Some(since) && since > -0.35 { draw_void(mut c, progress(-0.35, 0.0, since)) }
+    }
+}
+
+/// The shake of a stunt, for `shake_offset`: how hard, and how long ago.
+pub fn act_shake(m: Moment) -> (f64, f64) {
+    let since = m.since - act_point(m.act)
+    if m.act.is_invoice { return (20.0, since) }
+    match m.act.stunt {
+        .Rejected => (99.0, since)
+        .LockedCheckout => (40.0, since)
+        .Import => (20.0, since)
+        .MovedStore => (20.0, since)
+        .MinimumOrder => (1.0, if since < 0.0 && m.since > 0.45 { std.f64.fract(m.since * 6.0) / 6.0 } else { -1.0 })
+        _ => (0.0, -1.0)
+    }
+}
+
+priv fn draw_button_run(mut c: Canvas, side: u64, since: f64) {
+    let facing = facing_of(side)
+    let run = std.f64.max(since - 0.8, 0.0)
+    let x = FIGHTER_X[side] + (90 + (run * 230.0 + run * run * 130.0).to_i64()) * facing
+    let step: u64 = if since < 0.5 { 0 } else if since < 0.8 { 1 } else { 1 + (since * 13.0).to_u64() % 4 }
+    let y = FLOOR_Y + 4 - above(330.0, 0.0, 0.28, since)
+    centered(BUTTON[step + (if facing > 0 { 0 } else { 5 })], x, y).draw(mut c)
+}
+
+priv fn draw_door(mut c: Canvas, side: u64, since: f64) {
+    let facing = facing_of(side)
+    let step: u64 = if since < 1.5 { 0 } else { 1 + std.num.min(((since - 1.5) / 0.1).to_u64(), 3) }
+    let shaking = if since > 0.5 && since < 1.5 { (std.f64.sin(since * 50.0) * 2.0).to_i64() } else { 0 }
+    let fade = amount((DOOR_UP + 0.25 - since) / 0.25)
+    if fade == 0 { return }
+    Prop {
+        part: DOOR[step + (if facing > 0 { 0 } else { 5 })], x: FIGHTER_X[side] + 92 * facing + shaking,
+        y: FLOOR_Y + 6 - above(420.0, 0.0, 0.35, since), anchor: DOOR_ANCHOR, facing, scale: PROP_SCALE, opacity: fade,
+    }.draw(mut c)
+}
+
+/// A sheet of paper with a few lines on it, around `x`, `y`.
+priv fn draw_sheet(mut c: Canvas, x: i64, y: i64, title: str, line: str, color: u32) {
+    let width = std.num.max(Font.Label.width(title), Font.Body.width(line)) + 28
+    let box = Region { x: x - width / 2, y: y - 34, width, height: 68 }
+    c.panel(box, PAPER_WHITE, PAPER, INK)
+    c.rect(box.x + 2, box.y + 2, box.width - 4, 5, color)
+    c.text_center(.Label, x, box.y + 8, title, INK)
+    c.text_center(.Body, x, box.y + 37, line, color)
+}
+
+/// The invoice flies over to the other fighter and stays there, with its date.
+priv fn draw_net_thirty(mut c: Canvas, scene: Scene, act: engine.Act, round: u64, since: f64) {
+    let foe = 1 - act.side
+    let way = std.f64.smoothstep(0.2, 1.0, since)
+    let x = std.f64.lerp(FIGHTER_X[act.side].to_f64(), FIGHTER_X[foe].to_f64(), way).to_i64()
+    let y = 330 - (std.f64.sin(way * std.f64.PI) * 60.0).to_i64()
+    if since < 1.0 { return draw_sheet(mut c, x, y, "NET 30", "invoice", DANGER) }
+    draw_sheet(mut c, x, 296, "-${context_text(engine.fighter(scene.fighters[foe]), act.amount)}", "due in round ${round + engine.INVOICE_ROUNDS}", DANGER)
+}
+
+/// 30 rounds later.
+priv fn draw_due(mut c: Canvas, scene: Scene, act: engine.Act, since: f64) {
+    let foe = 1 - act.side
+    let y = FLOOR_Y - 70 - above(420.0, 0.2, 0.9, since)
+    if since < 0.9 { return draw_sheet(mut c, FIGHTER_X[foe], y, "NET 30", "due today", DANGER) }
+    draw_shards(mut c, FIGHTER_X[foe], facing_of(act.side), 3, PAPER_WHITE, act.amount, since - 0.9)
+    let taken = "-${context_text(engine.fighter(scene.fighters[foe]), act.amount)}"
+    draw_hit(mut c, FIGHTER_X[foe], "PAID IN FULL!", taken, GUARD, false, since - 0.9)
+}
+
+/// It stands closer to her, so there is room for what the other fighter gets out of it.
+priv fn draw_price_board(mut c: Canvas, foe: u64, since: f64) {
+    let y = 224 - above(260.0, 0.1, 0.5, since)
+    let box = Region { x: WIDTH / 2 + 52 * facing_of(foe) - 104, y, width: 208, height: 116 }
+    c.panel(box, 0x2f5a4a, 0x24463a, INK)
+    c.text_center(.Label, box.center(), y + 6, "TODAY'S PRICES", WHITE)
+    c.text(.Body, box.x + 18, y + 38, "You", PAPER)
+    c.text_right(.Body, box.x + box.width - 18, y + 38, "20.00", PAPER)
+    if since < 0.8 { return c.rect(box.x + 14, y + 68, box.width - 28, 36, 0x1a332a) }
+    c.text(.Body, box.x + 18, y + 64, "Wholesale", GOLD)
+    c.text_right(.Body, box.x + box.width - 18, y + 64, "4.00", GOLD)
+    c.text_center(.Tiny, box.center(), y + 90, "(secret, do not show)", 0xa9d6bf)
+    if since < 1.1 { return }
+    let rise = (std.f64.min((since - 1.1) / 0.2, 1.0) * 16.0).to_i64()
+    c.shout(.Label, FIGHTER_X[foe], 262 - rise, "NEXT PROMPT", WHITE)
+    c.shout(.Title, FIGHTER_X[foe], 284 - rise, "-${engine.LEAK_DISCOUNT} ENERGY", GOLD)
+}
+
+/// "25,000" as a number.
+priv fn number_in(text: str) -> f64 {
+    let total = 0.0
+    for code in text.chars() { if code >= '0' && code <= '9' { total = total * 10.0 + (code - '0').to_f64() } }
+    total
+}
+
+priv fn draw_import(mut c: Canvas, side: u64, rows: f64, since: f64) {
+    for i in 0..RAIN_OF_CARTONS {
+        let start = 0.15 + scatter(i) * 1.1
+        let spread = (scatter(i + 100) - 0.5) * 300.0
+        let x = FIGHTER_X[side] + spread.to_i64()
+        if since >= start && since < start + 0.5 { centered(CARTON[0], x, FLOOR_Y + 4 - above(460.0, start, start + 0.5, since)).draw(mut c) }
+    }
+    let shown = std.f64.smoothstep(0.1, 1.3, since) * rows
+    if since < 1.9 { return c.shout(.Title, WIDTH / 2, 236, "${grouped(shown)} ROWS", GOLD) }
+    c.shout(.Title, WIDTH / 2, 236, "ROW 1 FAILED", DANGER)
+}
+
+priv fn draw_order(mut c: Canvas, scene: Scene, act: engine.Act, since: f64) {
+    let foe = 1 - act.side
+    if since < 0.45 { return }
+    let hits = progress(0.45, act_point(act), since) * engine.ORDER_HITS.to_f64()
+    let is_done = since >= act_point(act)
+    if !is_done { draw_shards(mut c, FIGHTER_X[foe], facing_of(act.side), 2, signature_color(BUILDER), 4.0, std.f64.fract(since * 5.0) * 0.4) }
+    c.shout(.Shout, FIGHTER_X[foe], 206, grouped(hits), if is_done { GOLD } else { WHITE })
+    let total = "HITS: -${context_text(engine.fighter(scene.fighters[foe]), act.amount)} IN TOTAL"
+    c.shout(.Label, FIGHTER_X[foe], 280, if is_done { total } else { "HITS" }, GOLD)
+}
+
+/// Envelopes with wings. They get as far as the top, and then nobody holds them up.
+priv fn draw_mail(mut c: Canvas, side: u64, since: f64) {
+    for i in 0u64..18 {
+        let start = 0.2 + i.to_f64() * 0.045
+        let up = std.f64.smoothstep(start, start + 0.8, since)
+        let drop = progress(1.5 + scatter(i) * 0.3, 2.2 + scatter(i) * 0.3, since)
+        let x = FIGHTER_X[side] + ((-20.0 + up * (scatter(i + 30) * 300.0 - 30.0)) * facing_of(side).to_f64()).to_i64()
+        let height = std.f64.lerp(up * (130.0 + scatter(i + 60) * 110.0) + 60.0, 0.0, drop * drop)
+        let wing: u64 = if drop > 0.0 { 1 } else { (since * 14.0 + scatter(i) * 2.0).to_u64() % 2 }
+        if since >= start { centered(ENVELOPE[wing], x, FLOOR_Y + 4 - height.to_i64()).draw(mut c) }
+    }
+    if since > 0.6 && since < 1.5 { c.shout(.Shout, WIDTH / 2, 214, "SENT!", GUARD) }
+    if since >= 1.9 { c.shout(.Title, WIDTH / 2, 230, "0 DELIVERED", DANGER) }
+}
+
+priv fn draw_loading(mut c: Canvas, since: f64) {
+    if since >= 1.2 { return }
+    let box = Region { x: WIDTH / 2 - 130, y: 236, width: 260, height: 26 }
+    c.shout(.Label, WIDTH / 2, 208, "MAKING IT FASTER", WHITE)
+    c.rect(box.x, box.y, box.width, box.height, INK)
+    c.rect(box.x + 3, box.y + 3, ((box.width - 6).to_f64() * progress(0.1, 0.9, since)).to_i64(), box.height - 6, 0x7df0c0)
+}
+
+priv fn draw_coupons(mut c: Canvas, scene: Scene, act: engine.Act, since: f64) {
+    let foe = 1 - act.side
+    let labels: [str; 4] = ["-20%", "-20%", "-30%", "-30%"]
+    for i in 0u64..4 {
+        let start = 0.15 + i.to_f64() * 0.3
+        if since >= start && since < act_point(act) {
+            let y = 300 - i.to_i64() * 24 - above(200.0, start, start + 0.16, since)
+            let box = Region { x: FIGHTER_X[act.side] - 40 + (i % 2).to_i64() * 10, y, width: 72, height: 26 }
+            c.panel(box, 0xffd9cf, 0xff9f8c, INK)
+            c.text_center(.Body, box.center(), y + 1, labels[i], INK)
+        }
+    }
+    if since < act_point(act) { return }
+    c.shout(.Title, FIGHTER_X[act.side], 238, "100% OFF", DANGER)
+    let healed = since - act_point(act)
+    draw_sparks(mut c, FIGHTER_X[foe], 3, GUARD, 9000.0, since)
+    let rise = (std.f64.min(healed / 0.2, 1.0) * 14.0).to_i64()
+    c.shout(.Title, FIGHTER_X[foe], 250 - rise, "+${context_text(engine.fighter(scene.fighters[foe]), act.amount)}", GUARD)
+}
+
+priv fn draw_quote(mut c: Canvas, scene: Scene, act: engine.Act, raw: f64, since: f64) {
+    let foe = 1 - act.side
+    let who = engine.fighter(scene.fighters[foe])
+    // Three requests, and each one takes almost everything off.
+    let cuts = if since < 0.6 { 0 } else if since < 1.2 { 1 } else if since < 1.8 { 2 } else { 3 }
+    let shares: [f64; 4] = [1.0, 0.4, 0.12, 0.0]
+    let offer = if cuts == 3 { act.amount } else { raw * shares[cuts] }
+    let words: [str; 4] = ["Can you do better?", "Better?", "And with free shipping?", "Deal."]
+    draw_bubble(mut c, FIGHTER_X[foe], 296, words[cuts])
+    c.shout(.Title, WIDTH / 2, 258, "-${context_text(who, offer)}", if cuts == 3 { DANGER } else { WHITE })
+    if cuts > 0 { c.shout(.Label, WIDTH / 2, 218, "was -${context_text(who, raw)}", FADED) }
+}
+
+priv fn draw_approval(mut c: Canvas, side: u64, since: f64) {
+    let y = 296 - above(260.0, 0.1, 0.45, since)
+    draw_sheet(mut c, FIGHTER_X[1 - side], y, "LARGE ORDER", if since < 0.8 { "Approve this hit?" } else if since < 1.5 { "Let me check..." } else { "" }, NIGHT)
+    if since >= 1.5 {
+        let box = Region { x: FIGHTER_X[1 - side] - 74, y: 268, width: 148, height: 50 }
+        c.panel(box, 0xffc9bd, 0xf0907f, DANGER)
+        c.shout(.Title, FIGHTER_X[1 - side], 264, "DECLINED", DANGER)
+    }
+}
+
+/// What is behind the fighters.
+pub fn draw_act_behind(mut c: Canvas, m: Moment) {
+    if m.act.is_invoice { return }
+    match m.act.stunt {
+        .RunawayButton => draw_button_run(mut c, m.act.side, m.since)
+        .PriceLeak => draw_price_board(mut c, 1 - m.act.side, m.since)
+        .DeletedStore => draw_loading(mut c, m.since)
+        .LockedCheckout => if m.since < 1.5 { draw_door(mut c, m.act.side, m.since) }
+        _ => {}
+    }
+}
+
+/// What is in front of them.
+pub fn draw_act_in_front(mut c: Canvas, scene: Scene, m: Moment, round: u64) {
+    let act = m.act
+    let me = FIGHTER_X[act.side]
+    let since_point = m.since - act_point(act)
+    if act.is_invoice { return draw_due(mut c, scene, act, m.since) }
+    match act.stunt {
+        .RunawayButton => if since_point > 0.05 && since_point < 1.0 { c.shout(.Title, me + CHASE_DISTANCE * facing_of(act.side), 244, "MISSED!", WHITE) }
+        .LockedCheckout => {
+            if m.since >= 1.5 { draw_door(mut c, act.side, m.since) }
+            if m.since > 0.5 && m.since < 1.5 { c.shout(.Label, me, 262, "LOCKED!", DANGER) }
+            if since_point >= 0.0 { draw_hit(mut c, me, "SLAM!", "-${context_text(engine.fighter(BUILDER), act.amount)}", WHITE, false, since_point) }
+        }
+        .NetThirty => draw_net_thirty(mut c, scene, act, round, m.since)
+        .Import => draw_import(mut c, act.side, number_in(scene.report.strikes[act.side].prompt.text()), m.since)
+        .MinimumOrder => draw_order(mut c, scene, act, m.since)
+        .UnsentEmail => draw_mail(mut c, act.side, m.since)
+        .StackedDiscounts => draw_coupons(mut c, scene, act, m.since)
+        .MovedStore => {
+            if m.since > 0.3 && m.since < 1.2 { c.shout(.Title, WIDTH / 2, 236, "MOVING DAY", GOLD) }
+            if since_point >= 0.0 && since_point < 1.0 {
+                let there = FIGHTER_X[1 - act.side]
+                draw_shards(mut c, there, facing_of(act.side), 2, signature_color(BUILDER), act.amount, since_point)
+                draw_hit(mut c, there, "WRONG SIDE!", "-${context_text(engine.fighter(BUILDER), act.amount)}", signature_color(BUILDER), false, since_point)
+            }
+        }
+        .QuoteForm => draw_quote(mut c, scene, act, scene.report.strikes[act.side].raw, m.since)
+        .Approval => draw_approval(mut c, act.side, m.since)
+        _ => {}
+    }
+}
+
+/// The prompt that the last toast is about, and what it says.
+priv fn toast_of(scene: Scene, clock: f64) -> str {
+    let text = ""
+    for side in 0u64..2 {
+        let strike = scene.report.strikes[side]
+        // Spex solves nothing with a wrong answer.
+        let has_result = strike.stunt == .Plain || (strike.stunt == .Solved && strike.is_right)
+        if strike.kind == .Prompt && has_result && clock >= scene.judged_at() { text = strike.prompt.result() }
+    }
+    for i in 0..scene.report.act_count {
+        let act = scene.report.acts[i]
+        if clock >= scene.act_start(i) + act_point(act) {
+            text = if act.is_invoice { "Net 30 is over. The damage was real." } else { scene.report.strikes[act.side].prompt.result() }
+        }
+    }
+    text
+}
+
+/// What became of a prompt of the builder or of Spex, in one line below the fighters.
+pub fn draw_toast(mut c: Canvas, scene: Scene, clock: f64) {
+    let text = toast_of(scene, clock)
+    if text.is_empty() { return }
+    let width = Font.Body.width(text) + 30
+    let box = Region { x: (WIDTH - width) / 2, y: 484, width, height: 34 }
+    c.panel(box, 0xffe1d8, 0xffb3a3, INK)
+    c.text_center(.Body, WIDTH / 2, box.y + 3, text, INK)
+}
+
+/// The lights are out from 0 to 1.
+priv fn darkness_at(since: f64) -> f64 { std.f64.smoothstep(DARK_AT, DARK_AT + 0.35, since) * (1.0 - std.f64.smoothstep(LIGHT_AT, LIGHT_AT + 0.6, since)) }
+
+/// One lamp from above, on her.
+priv fn draw_spotlight(mut c: Canvas, x: i64, strength: f64) {
+    let opacity = amount(strength * 0.24)
+    for y in 0..FLOOR_Y {
+        let half = 34 + y * 104 / FLOOR_Y
+        c.shade(x - half, y, half * 2, 1, 0xfff1c9, opacity)
+    }
+    c.ellipse(x, FLOOR_Y, 138, 20, 0xfff1c9, amount(strength * 0.5))
+}
+
+/// Dust that rolls away on both sides of the stamp.
+priv fn draw_dust(mut c: Canvas, x: i64, since: f64) {
+    if since < 0.0 || since > 0.7 { return }
+    for i in 0u64..40 {
+        let side: i64 = if i % 2 == 0 { 1 } else { -1 }
+        let way = 180.0 + std.f64.sqrt(since) * (90.0 + scatter(i) * 210.0)
+        let size = 6 + (scatter(i + 50) * 14.0).to_i64()
+        let y = FLOOR_Y + 4 - (scatter(i + 90) * 46.0 * std.f64.sqrt(since)).to_i64()
+        c.shade(x + way.to_i64() * side, y - size, size, size, 0xe9dcc4, amount(1.0 - since / 0.7))
+    }
+}
+
+/// The largest joke: the lights go out, a stamp as large as a house comes down, and the app is REJECTED.
+/// It covers the whole screen, also the lanes.
+pub fn Game.draw_rejection(g: Game, mut c: Canvas, scene: Scene, side: u64, clock: f64) {
+    let .Some(since_point) = scene.since_stunt(side, .Rejected, clock) else { return }
+    let since = since_point + 1.7
+    if since < 0.0 { return }
+    let x = FIGHTER_X[side]
+    let dark = darkness_at(since)
+    if dark > 0.0 {
+        if dark > 0.4 { c.hide_text(.None) }
+        c.shade(0, 0, WIDTH, HEIGHT, 0x07050d, amount(dark * 0.93))
+        draw_spotlight(mut c, x, dark)
+    }
+    let shake: (i64, i64) = if g.is_calm { (0, 0) } else { shake_offset(99.0, since_point) }
+    c.shift(shake.0, shake.1)
+    // The shadow says where not to stand. She does not look up.
+    if since_point < 0.0 { c.ellipse(x, FLOOR_Y + 2, 40 + (progress(0.4, 1.7, since) * 160.0).to_i64(), 5 + (progress(0.4, 1.7, since) * 13.0).to_i64(), 0x07050d, amount(0.3 + progress(0.4, 1.7, since) * 0.5)) }
+    let stance = scene.stance(side, clock)
+    Sprite { action: stance.action, clock: if stance.action == .Idle { g.time } else { stance.clock }, x: stance.x, facing: stance.facing, ..g.sprite(side) }.draw(mut c)
+    let lift = progress(0.8, 1.35, since_point)
+    let height = if since_point < 0.0 { above(560.0, 1.25, 1.7, since) } else { (lift * lift * 600.0).to_i64() }
+    // Her words stop before the stamp gets to them, because words are always in front of it.
+    if since_point < 0.0 && since > 0.5 && height > 270 { draw_bubble(mut c, x, BUBBLE_BOTTOM + 34, "Approved, right?") }
+    if since > 1.2 && height < 560 {
+        Prop { part: STAMP[0], x, y: FLOOR_Y + 8 - height, anchor: STAMP[0][2] / 2, facing: 1, scale: STAMP_SCALE, opacity: FULL }.draw(mut c)
+    }
+    draw_dust(mut c, x, since_point)
+    c.shift(0, 0)
+    if since_point >= 0.0 && since_point < 0.07 && !g.is_calm { c.shade(0, 0, WIDTH, HEIGHT, WHITE, 190) }
+    if since_point >= 1.0 { draw_imprint(mut c, since_point - 1.0) }
+}
+
+/// The word itself, slapped onto the picture.
+priv fn draw_imprint(mut c: Canvas, since: f64) {
+    let scale: i64 = if since < 0.05 { 5 } else if since < 0.1 { 4 } else { 3 }
+    let part = REJECTED[0]
+    let width = part[2] * scale
+    let height = part[3] * scale
+    let box = Region { x: (WIDTH - width) / 2, y: 236 - height / 2, width, height }
+    c.hide_text(.Some(box))
+    c.picture(part, box.x, box.y, Look.plain(scale))
+}

@@ -11,7 +11,16 @@ struct Signature {
 
 /// The one who shoots. Everyone else has to come close.
 pub const ARCHER: u64 = 4
+/// The builder. She has her own prompts and her own way to lose.
+pub const BUILDER: u64 = 12
+/// The agent who is good at her job. She has her own prompts too, and nine attacks.
+pub const SPEX: u64 = 13
 const ARCHER_DISTANCE: i64 = 230
+/// Spex throws from her own place.
+const FAX_DISTANCE: i64 = FIGHTER_X[1] - FIGHTER_X[0]
+/// She opens with one of these, and lands one of the others.
+const OPENERS: [Action; 3] = [.First, .LowJab, .CableStrike]
+const CLOSERS: [Action; 6] = [.Finisher, .BackflipKick, .FrontFlipKick, .DoubleStrike, .FaxThrow, .CableFlip]
 /// The part of the reach that is left between two fighters, so a blade goes into the target.
 const REACH_SHARE: f64 = 0.62
 const NEAREST: f64 = 62.0
@@ -31,6 +40,8 @@ priv fn signature(fighter: u64) -> Signature {
         8 => Signature { color: 0xf2ead2, first_word: "JAB!", last_word: "THE END!" }
         9 => Signature { color: 0xffe27a, first_word: "EN GARDE!", last_word: "BY DECREE!" }
         10 => Signature { color: 0xff7a2a, first_word: "LIFTOFF!", last_word: "TOUCHDOWN!" }
+        12 => Signature { color: 0x4cc78a, first_word: "HANDBAG!", last_word: "BULK ORDER!" }
+        13 => Signature { color: 0xff5c93, first_word: "POWER PUNCH!", last_word: "UPPERCUT!" }
         _ => Signature { color: 0xd9b0ff, first_word: "POOF!", last_word: "PLOT TWIST!" }
     }
 }
@@ -39,12 +50,45 @@ pub fn signature_color(fighter: u64) -> u32 { signature(fighter).color }
 
 pub fn hit_word(fighter: u64, move_used: Action) -> str {
     let words = signature(fighter)
-    if move_used == .Finisher { words.last_word.to_owned() } else { words.first_word.to_owned() }
+    match move_used {
+        .Finisher => words.last_word.to_owned()
+        .LowJab => "LOW JAB!"
+        .CableStrike => "CABLE CRACK!"
+        .BackflipKick => "BACKFLIP KICK!"
+        .FrontFlipKick => "HEEL DROP!"
+        .DoubleStrike => "DOUBLE CRACK!"
+        .CableFlip => "FLIPPED!"
+        .FaxThrow => "YOU GOT FAX!"
+        _ => words.first_word.to_owned()
+    }
+}
+
+/// The move that a fighter opens with. `draw` is any number that is the same in each replay.
+pub fn opening_move(fighter: u64, draw: u64) -> Action { if fighter == SPEX { OPENERS[draw % 3] } else { .First } }
+
+/// The large move at the end. Nobody can be flipped over from behind a guard.
+pub fn closing_move(fighter: u64, draw: u64, is_guarded: bool) -> Action {
+    if fighter == SPEX { CLOSERS[draw / 3 % (if is_guarded { 5 } else { 6 })] } else { .Finisher }
+}
+
+/// How much longer than usual a move takes before it hits, in seconds.
+pub fn extra_seconds(move_used: Action) -> f64 {
+    match move_used {
+        .CableStrike => 0.25
+        .BackflipKick => 0.2
+        .FrontFlipKick => 0.35
+        .DoubleStrike => 0.55
+        .CableFlip => 1.05
+        .FaxThrow => 0.95
+        _ => 0.0
+    }
 }
 
 /// How far from its target a fighter stands to hit it.
 pub fn striking_distance(fighter: u64, move_used: Action) -> i64 {
     if fighter == ARCHER { return ARCHER_DISTANCE }
-    let reach = STRIKES[fighter][if move_used == .First { 2 } else { 3 }].to_f64()
-    std.f64.clamp(reach * REACH_SHARE, NEAREST, FARTHEST).to_i64()
+    if move_used == .FaxThrow { return FAX_DISTANCE }
+    let strike = strike_of(fighter, move_used)
+    if strike[2] > 0 { return strike[2] }
+    std.f64.clamp(strike[1].to_f64() * REACH_SHARE, NEAREST, FARTHEST).to_i64()
 }
