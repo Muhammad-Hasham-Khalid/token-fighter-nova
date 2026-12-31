@@ -1,4 +1,5 @@
-/// The win of the builder: it is saved as a draft, it fails to publish, and then she knocks herself out.
+/// A win that the builder only made up: it is saved as a draft, it fails to publish, and then she knocks
+/// herself out.
 namespace web
 
 /// All of it, from the first confetti to the SOLD OUT tag.
@@ -11,7 +12,7 @@ const FAIL_AT: f64 = 3.2
 const CONFETTI: u64 = 260
 const CONFETTI_COLORS: [u32; 6] = [GOLD, DANGER, SKY, GUARD, 0xb98cff, 0xff7f6a]
 pub const DRAFT_TITLE: str = "WIN SAVED AS DRAFT"
-pub const MIRROR_TEXT: str = "Nobody wins. Two apps were installed."
+pub const DRAFT_LINE: str = "My win is live! In draft."
 
 /// Over the prompts of the round, which everyone has read by now.
 priv fn banner_region() -> Region { Region { x: 226, y: 88, width: 508, height: 122 } }
@@ -74,7 +75,7 @@ pub fn draw_draft(mut c: Canvas, scene: Scene, clock: f64) {
     draw_banner(mut c, since)
     for side in 0u64..2 {
         if scene.report.is_draft[side] && since >= 0.5 && since < DRAFT_FALL - 0.4 {
-            draw_bubble(mut c, FIGHTER_X[side], BUBBLE_BOTTOM + 34, engine.persona(scene.fighters[side]).win_line.to_owned())
+            draw_bubble(mut c, FIGHTER_X[side], BUBBLE_BOTTOM + 34, DRAFT_LINE.clone())
         }
         if scene.report.is_draft[side] && since >= DRAFT_FALL && since < DRAFT_FALL + 1.0 {
             draw_hit(mut c, FIGHTER_X[side], "OOPS!", "so close", signature_color(BUILDER), true, since - DRAFT_FALL)

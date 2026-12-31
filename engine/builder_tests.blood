@@ -8,12 +8,9 @@ const STRONG_WORDS: [str; 4] = [
 ]
 
 priv fn builder() -> u64 {
-    for id in 0..FIGHTER_COUNT { if never_wins(id) { return id } }
+    for id in 0..FIGHTER_COUNT { if is_builder(id) { return id } }
     FIGHTER_COUNT
 }
-
-/// Everyone but the builder, going round.
-priv fn rival_at(number: u64) -> u64 { (builder() + 1 + number % (FIGHTER_COUNT - 1)) % FIGHTER_COUNT }
 
 /// Both sides with the builder in `seat`, against `foe`.
 priv fn seats(seat: u64, foe: u64) -> [u64; 2] { if seat == 0 { [builder(), foe] } else { [foe, builder()] } }
@@ -24,119 +21,99 @@ priv fn prompt_of(stunt: Stunt) -> Prompt {
     Prompt { template: 0, variant: 0, thing: 0 }
 }
 
-/// A match in which the builder on side 0 has this prompt in the lowest place and energy for all.
-priv fn ready(stunt: Stunt) -> Match {
-    let m = Match.new(1, [builder(), 1])
+/// A seed in which the builder on side 0 gets a prompt without thinking right, or hallucinates.
+priv fn seed_where(is_right: bool) -> u64 {
+    for seed in 0u64..100 {
+        let m = Match.new(seed, [builder(), 1])
+        m.sides[0].queue[0] = prompt_of(.Plain)
+        m.sides[0].energy = MAX_ENERGY
+        if m.resolve([.Slot(0), .Nothing]).strikes[0].is_right == is_right { return seed }
+    }
+    0
+}
+
+/// A match in which the builder on side 0 has this prompt in the lowest place and energy for all, and is
+/// about to hallucinate.
+priv fn ready(stunt: Stunt) -> Match { ready_for(stunt, false) }
+
+priv fn ready_for(stunt: Stunt, is_right: bool) -> Match {
+    let m = Match.new(seed_where(is_right), [builder(), 1])
     m.sides[0].queue[0] = prompt_of(stunt)
     for side in 0..2 { m.sides[side].energy = MAX_ENERGY }
     m
 }
 
-/// A knockout or the last round. Fails when the builder got anything out of it.
-priv fn check_loss(m: Match, seat: u64) {
-    assert m.outcome == .Won(1 - seat)
-    assert m.sides[1 - seat].hp > 0.0
-}
-
-test "she never wins against any fighter, at any level of either side, from both seats" {
-    let matches: u64 = 0
-    for foe in 0..FIGHTER_COUNT {
-        if foe == builder() { continue }
-        for hers in LEVELS { for theirs in LEVELS { for seat in 0u64..2 { for round in 0u64..3 {
-            let seed = matches * 7919 + round
-            let m = Match.new(seed, seats(seat, foe))
-            let levels: [Level; 2] = if seat == 0 { [hers, theirs] } else { [theirs, hers] }
-            let seen: [History; 2] = [History.new(), History.new()]
-            while m.outcome == .Playing {
-                let picks: [Pick; 2] = [computer_pick(m, 0, levels[0], seen[1]), computer_pick(m, 1, levels[1], seen[0])]
-                let report = m.resolve(picks)
-                for side in 0..2 { seen[side].record(report.strikes[side].kind) }
-                assert m.sides[1 - seat].hp > 0.0
+test "she wins sometimes, at every level, and loses more often" {
+    for level in LEVELS {
+        let wins: u64 = 0
+        let matches: u64 = 0
+        for foe in 0..FIGHTER_COUNT {
+            if foe == builder() { continue }
+            for number in 0u64..8 {
+                let seat = number % 2
+                let m = Match.new(foe * 100 + number, seats(seat, foe))
+                while m.outcome == .Playing { let _ = m.resolve([computer_pick(m, 0, level, History.new()), computer_pick(m, 1, level, History.new())]) }
+                matches += 1
+                if m.outcome == .Won(seat) { wins += 1 }
             }
-            check_loss(m, seat)
-            matches += 1
-        } } } }
-    }
-    assert matches == (FIGHTER_COUNT - 1) * 54
-}
-
-test "she never wins with typed prompts either, also when her opponent does nothing at all" {
-    for seed in 0u64..240 {
-        let seat = seed % 2
-        let m = Match.new(seed, seats(seat, rival_at(seed)))
-        let level = LEVELS[seed % 3]
-        while m.outcome == .Playing {
-            m.write(seat, judge(STRONG_WORDS[m.round % 4]))
-            let picks: [Pick; 2] = [.Nothing, .Nothing]
-            // Her dream: always full of energy, and a target that stands still.
-            m.sides[seat].energy = MAX_ENERGY
-            picks[seat] = if m.sides[seat].can_pick(.Think(m.sides[seat].queued - 1)) && seed % 4 == 0 { .Think(m.sides[seat].queued - 1) } else { computer_pick(m, seat, level, History.new()) }
-            let _ = m.resolve(picks)
         }
-        check_loss(m, seat)
+        assert wins > 0 && wins * 2 < matches
     }
 }
 
-test "no pick can win for her, with any luck, when one more hit would do it" (seed: u64) {
-    for seat in 0u64..2 {
-        for number in 0u64..200 {
-            let m = Match.new(seed + number, seats(seat, rival_at(number)))
-            m.write(seat, judge(STRONG_WORDS[number % 4]))
-            m.sides[1 - seat].hp = 0.4
-            for side in 0..2 { m.sides[side].energy = MAX_ENERGY }
-            let rng = std.rand.seeded(seed + number)
-            while m.outcome == .Playing {
-                let picks: [Pick; 2] = [action_pick(rng.below(ACTION_COUNT)), action_pick(rng.below(ACTION_COUNT))]
-                let _ = m.resolve(picks)
-            }
-            check_loss(m, seat)
-        }
-    }
-}
-
-test "a hit that would win is saved as a draft: her opponent stays and she goes down" {
-    for seed in 0u64..40 {
+test "a right answer knocks out for real, and a made up one is saved as a draft: then she goes down" {
+    let seen: [u64; 2] = [0, 0]
+    for seed in 0u64..60 {
         for seat in 0u64..2 {
             let m = Match.new(seed, seats(seat, seed % 12))
             m.write(seat, judge(STRONG_WORDS[0]))
-            m.sides[1 - seat].hp = 3.0
+            m.sides[1 - seat].hp = 1.0
             m.sides[seat].energy = MAX_ENERGY
             let picks: [Pick; 2] = [.Nothing, .Nothing]
             picks[seat] = .Slot(QUEUE_SIZE - 1)
             let report = m.resolve(picks)
-            assert report.is_draft[seat] && !report.is_draft[1 - seat] && !report.is_cut_short
-            assert m.sides[1 - seat].hp == DRAFT_HP && m.sides[seat].hp == 0.0 && m.outcome == .Won(1 - seat)
+            assert !report.is_draft[1 - seat] && !report.is_cut_short
+            if report.strikes[seat].is_right {
+                seen[0] += 1
+                assert !report.is_draft[seat] && m.sides[1 - seat].hp == 0.0 && m.sides[seat].hp > 0.0 && m.outcome == .Won(seat)
+            } else {
+                seen[1] += 1
+                assert report.is_draft[seat] && m.sides[1 - seat].hp == DRAFT_HP && m.sides[seat].hp == 0.0 && m.outcome == .Won(1 - seat)
+            }
         }
     }
+    assert seen[0] > 10 && seen[1] > 10
 }
 
-test "at the round limit her opponent wins, whatever the health is" {
+test "at the round limit the higher share of health wins, for her too" {
     for seat in 0u64..2 {
-        let m = Match.new(1, seats(seat, 1))
-        m.round = LAST_ROUND
-        m.sides[1 - seat].hp = 1.0
-        let _ = m.resolve([.Guard, .Guard])
-        check_loss(m, seat)
-        assert m.sides[seat].hp > 1.0
+        for is_ahead in [true, false] {
+            let m = Match.new(1, seats(seat, 1))
+            m.round = LAST_ROUND
+            m.sides[if is_ahead { 1 - seat } else { seat }].hp = 1.0
+            let _ = m.resolve([.Guard, .Guard])
+            assert m.outcome == .Won(if is_ahead { seat } else { 1 - seat })
+        }
     }
 }
 
-test "two builders both lose, at every level and at the round limit" {
-    let id = builder()
-    for seed in 0u64..90 {
-        let m = Match.new(seed, [id, id])
-        while m.outcome == .Playing {
-            if seed % 2 == 0 { for side in 0u64..2 { m.write(side, judge(STRONG_WORDS[m.round % 4])) } }
-            let _ = m.resolve([computer_pick(m, 0, LEVELS[seed % 3], History.new()), computer_pick(m, 1, LEVELS[seed / 3 % 3], History.new())])
-        }
-        assert m.outcome == .Draw
-        assert m.sides[0].hp == 0.0 && m.sides[1].hp == 0.0 || m.round == LAST_ROUND
+test "two builders end their match like any others" {
+    let wins: u64 = 0
+    for seed in 0u64..40 {
+        let m = Match.new(seed, [builder(), builder()])
+        while m.outcome == .Playing { let _ = m.resolve([computer_pick(m, 0, .Medium, History.new()), computer_pick(m, 1, .Medium, History.new())]) }
+        if m.outcome != .Draw { wins += 1 }
     }
-    let quiet = Match.new(1, [id, id])
-    quiet.round = LAST_ROUND
-    quiet.sides[0].hp = 5.0
-    let _ = quiet.resolve([.Guard, .Guard])
-    assert quiet.outcome == .Draw
+    assert wins > 20
+}
+
+test "when she gets one of her own prompts right, it just hits and nothing goes wrong" {
+    for index in 0..OWN_TEMPLATE_COUNT {
+        let m = ready_for(own_stunt(index), true)
+        let report = m.resolve([.Slot(0), .Nothing])
+        assert report.strikes[0].is_right && report.strikes[0].stunt == .Solved && report.act_count == 0
+        assert report.strikes[0].damage > 0.0 && m.sides[0].hp == fighter(builder()).hp && !m.sides[0].is_buried
+    }
 }
 
 test "the same seed gives the same match with her in it" {
@@ -161,19 +138,21 @@ test "her prompts reach nobody else, and she gets no others" {
             for number in 0u64..60 {
                 let template = prompt_at(deck_of(id), seed, id % 2, number).template
                 let is_hers = template >= OWN_DECK.first && template < OWN_DECK.first + OWN_DECK.count
-                assert is_hers == never_wins(id)
+                assert is_hers == is_builder(id)
             }
         }
     }
 }
 
-test "she has the least health and the lowest index of all" {
+test "she has the least health, the lowest index and by far the most hallucinations of all" {
     let she = fighter(builder())
-    assert never_wins(builder())
-    for id in 0..FIGHTER_COUNT { if !never_wins(id) { assert fighter(id).hp > she.hp && fighter(id).index > she.index } }
+    assert is_builder(builder())
+    for id in 0..FIGHTER_COUNT {
+        if !is_builder(id) { assert fighter(id).hp > she.hp && fighter(id).index > she.index && fighter(id).hallucination * 3.0 < she.hallucination }
+    }
 }
 
-test "the payment app is cheap, and knocks her out at any health, whatever her opponent does" {
+test "a payment app that she made up is cheap, and knocks her out at any health, whatever her opponent does" {
     for foe_pick in [Pick.Nothing, Pick.Guard, Pick.Slot(0)] {
         for health in [1.0f64, 20.0, fighter(builder()).hp] {
             let m = ready(.Rejected)
@@ -231,7 +210,7 @@ test "Net 30 pays in full, 30 rounds later and once" {
     assert m.sides[1].hp == after
 }
 
-test "an invoice that would win is only a draft too" {
+test "an invoice that would win is only a draft, because she made up the terms" {
     let m = ready(.NetThirty)
     let _ = m.resolve([.Slot(0), .Nothing])
     m.round += INVOICE_ROUNDS - 1
@@ -276,13 +255,13 @@ test "500 units and a quote form hardly hurt, and stacked discounts heal" {
     assert healthy.sides[1].hp == fighter(1).hp
 }
 
-test "Live Edit gives her half of each hit that lands, and nothing before it is on" {
-    for is_low in [false, true] {
-        let m = ready(.Plain)
+test "Live Edit gives her half of each wrong hit that lands, nothing of a right one, and nothing before it is on" {
+    for is_low in [false, true] { for is_right in [false, true] {
+        let m = ready_for(.Plain, is_right)
         let before = if is_low { fighter(builder()).hp * 0.4 } else { fighter(builder()).hp }
         m.sides[0].hp = before
         let strike = m.resolve([.Slot(0), .Nothing]).strikes[0]
         assert strike.damage > 0.0
-        assert m.sides[0].hp == before - (if is_low { strike.damage * LIVE_EDIT_SHARE } else { 0.0 })
-    }
+        assert m.sides[0].hp == before - (if is_low && !is_right { strike.damage * LIVE_EDIT_SHARE } else { 0.0 })
+    } }
 }

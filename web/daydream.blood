@@ -1,0 +1,87 @@
+/// What a hallucination looks like. Each fighter makes things up in its own way: it says something that
+/// is not true, it moves as if it were, and bits of it float around. The line below the fighters says
+/// what is true.
+namespace web
+
+/// It starts this long before the attack, and the claim stays for a moment longer.
+pub const DREAM_SECONDS: f64 = 0.9
+const CLAIM_SECONDS: f64 = 0.45
+const WORD_STEP: f64 = 0.16
+const WORD_PLACES: [[i64; 2]; 3] = [[-78, 40], [74, 4], [-66, -36]]
+
+/// What floats around each fighter, in the order of engine/data/fighters.json.
+priv fn dream_words(fighter: u64) -> [view str; 3] {
+    match fighter {
+        0 => ["5", "7", "6"]
+        1 => ["PEARL?", "CHEESE?", "ROCK?"]
+        2 => ["WAIT", "NO", "WAIT"]
+        3 => ["FLAT", "FLAT", "FLAT"]
+        4 => ["V9", "V12", "V-1"]
+        5 => ["WEST", "EAST?", "WEST!"]
+        6 => ["2+2", "=5", "SO TRUE"]
+        7 => ["404", "404", "404"]
+        8 => ["P. 901", "P. 950", "P. 999"]
+        9 => ["DAY 8", "HMM", "DAY 9"]
+        10 => ["3", "2", "4"]
+        11 => ["(1)", "(?)", "(IBID.)"]
+        _ => ["DONE!", "99% OFF", "DONE?"]
+    }
+}
+
+/// Seconds since the hallucination of `side` began, or None when it has none now.
+pub fn Scene.dream(s: Scene, side: u64, clock: f64) -> Option<f64> {
+    let strike = s.report.strikes[side]
+    let since = clock - LAUNCH_AT + DREAM_SECONDS
+    if strike.kind != .Prompt || strike.is_right || since < 0.0 || since >= DREAM_SECONDS + CLAIM_SECONDS { return .None }
+    .Some(since)
+}
+
+/// The fighter as it believes to be. It starts and ends as it really is.
+pub fn dreaming(s: Sprite, since: f64) -> Sprite {
+    if since >= DREAM_SECONDS { return s }
+    let share = since / DREAM_SECONDS
+    let wave = std.f64.sin(share * std.f64.PI)
+    let ghost = 6 + (std.f64.sin(since * 40.0) * 6.0).to_i64()
+    let side = s.facing.to_f64()
+    let blink = (since / 0.15).to_u64() % 2 == 1
+    let up = (wave * 30.0).to_i64()
+    let dizzy = Sprite { glitch: ghost, ..s }
+    match s.fighter {
+        // One syllable too many: it spins past its mark.
+        0 => Sprite { turn: 360.0 * share * side, ..dizzy }
+        1 => Sprite { lift: up * 3 / 2, ..dizzy }
+        // Wait. No. Wait.
+        2 => Sprite { facing: if blink { -s.facing } else { s.facing }, ..dizzy }
+        3 => Sprite { turn: -70.0 * wave * side, ..dizzy }
+        // A new version, and the old one again.
+        4 => Sprite { is_alternate: blink != s.is_alternate, ..dizzy }
+        // Rises on the wrong side.
+        5 => Sprite { facing: -s.facing, lift: up, aura: .Some(SUN), ..dizzy }
+        6 => Sprite { turn: 28.0 * wave * side, ..dizzy }
+        // Four of them.
+        7 => Sprite { glitch: 10 + (wave * 50.0).to_i64(), ..s }
+        8 => Sprite { turn: 10.0 * wave * std.f64.sin(since * 22.0), ..dizzy }
+        9 => Sprite { turn: -20.0 * wave * side, ..dizzy }
+        10 => Sprite { lift: up * 3 / 2, turn: 25.0 * wave * side, ..dizzy }
+        11 => Sprite { lift: up, turn: -360.0 * share * side, ..dizzy }
+        _ => Sprite { facing: if blink { -s.facing } else { s.facing }, lift: (std.f64.abs(std.f64.sin(share * 3.0 * std.f64.PI)) * 24.0).to_i64(), ..dizzy }
+    }
+}
+
+/// The claim, and what floats around whoever makes it.
+pub fn draw_dream(mut c: Canvas, scene: Scene, side: u64, since: f64) {
+    let fighter = scene.fighters[side]
+    let words = dream_words(fighter)
+    for i in 0u64..3 {
+        let age = since - i.to_f64() * WORD_STEP
+        if age >= 0.0 {
+            let place = WORD_PLACES[i]
+            let sway = (std.f64.sin(age * 9.0 + i.to_f64()) * 5.0).to_i64()
+            c.shout(.Label, FIGHTER_X[side] + place[0] + sway, HIT_Y + place[1] - (age * 26.0).to_i64(), words[i].to_owned(), signature_color(fighter))
+        }
+    }
+    draw_bubble(mut c, FIGHTER_X[side], BUBBLE_BOTTOM, engine.persona(fighter).wrong_line.to_owned())
+}
+
+/// What is true, for the line below the fighters.
+pub fn fact_check(fighter: u64) -> str { "Fact check: ${engine.persona(fighter).fact_check}" }

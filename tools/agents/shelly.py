@@ -49,7 +49,8 @@ def draw(p):
     if p.get("tote") and p.get("tote_back"): tote(a,*p["tote"])
     # far arm
     s=T(2.5,.93); e,h=joint(s,p["far"],12,12,p.get("fb",1))
-    a.tube([s,e,h],[6,5,4.2],GDARK); a.tube([h,(h[0]+.6,h[1]+1)],[3.6,3.4],SKD)
+    a.tube([s,e,h],[6.4,5.2,4.4],GDARK); f=((h[0]-e[0])/12,(h[1]-e[1])/12)
+    a.tube([h,(h[0]+f[0]*.8,h[1]+f[1]*.8)],[4.2,3.8],WDARK,dark=0); a.tube([(h[0]+f[0]*2.4,h[1]+f[1]*2.4)]*2,[4,4],SKD)
     # legs
     for foot,off,tr,bt,bend in ((p["foot_far"],2.8,WDARK,("#0e3a2a","#1c6a4a","#0b2f23"),-1),(p["foot"],-2.4,WHITE,BOOT,-1)):
         ank=(foot[0],foot[1]-4); hp=T(off,.03); k,an=joint(hp,ank,19.5,19.5,bend)
@@ -81,13 +82,13 @@ def idle(n=8):
     for i in range(n):
         w=math.sin(i/n*math.tau); q=w*.8
         o.append(draw(dict(hip=(-2.4,-42.4),neck=(-1,-65-q),bow=1.6,hips=.3,shoulders=-.24,foot=(-3,0),foot_far=(12,0,-3),
-            near=(-8,-47-q*.3),nb=1,far=(17,-49-q*.5),fb=-1,tote=((18+round(w*.6),-47.5-q*.5),0),tote_back=True,
+            near=(-8,-47-q*.3),nb=1,far=(12,-45-q*.5),fb=1,tote=((13+round(w*.6),-43-q*.5),0),tote_back=True,
             sway=1.5+w,tilt=0,mood="blink" if i==5 else "grin")))
     return o
 
 def attack():
     P=[
-     dict(hip=(-3,-39),neck=(-5,-61),bow=2,hips=.2,shoulders=.3,foot=(-11,0),foot_far=(11,0),near=(-20,-49),nb=1,far=(12,-62),fb=1,tote=((-21.5,-48),14),sway=0,mood="calm"),
+     dict(hip=(-3,-39),neck=(-5,-61),bow=2,hips=.2,shoulders=.3,foot=(-11,0),foot_far=(11,0),near=(-21,-43),nb=1,far=(12,-62),fb=1,tote=((-22.5,-41.5),14),sway=0,mood="calm"),
      dict(hip=(-8,-36),neck=(-14,-56),bow=3,hips=.3,shoulders=.45,foot=(-15,0),foot_far=(12,0,-8),near=(-34,-62),nb=1,far=(6,-66),fb=1,tote=((-36,-63),100),sway=-4,mood="calm",tilt=-6),
      dict(hip=(1,-38),neck=(0,-61),bow=4,hips=-.1,shoulders=-.3,foot=(-17,-1.2,8),foot_far=(15,0),near=(-5,-84),nb=1,far=(14,-56),fb=1,tote=((-5.5,-87),200),tote_back=True,sway=6,mood="grin",tilt=0,fx=swoosh((-3,-66),50,175,258,MINT)),
      dict(hip=(10,-31),neck=(19,-51),bow=2,hips=-.2,shoulders=.25,foot=(-21,-1.5,10),foot_far=(27,0),near=(41,-56),nb=1,far=(-3,-50),fb=1,tote=((43.5,-56),283),sway=14,mood="grin",tilt=0,fx=swoosh((14,-52),58,235,351,MINT)),
@@ -116,14 +117,14 @@ def walk():
     for i in range(8):
         t=i/8; w=math.sin(t*math.tau); bob=abs(math.cos(t*math.tau))*1.4
         o.append(draw(dict(hip=(0,-41.6+bob),neck=(2.5,-64+bob),bow=1.4,hips=.12*w,shoulders=-.12*w,foot=stride(t),foot_far=stride(t+.5),
-            near=(2+10*w*-1,-44+bob),nb=1 if w<0 else 1,far=(14+4*w,-47+bob),fb=-1,tote=((15+4*w,-45.5+bob),-7*w),tote_back=True,sway=4+w,mood="grin")))
+            near=(2+10*w*-1,-44+bob),nb=1 if w<0 else 1,far=(10+5*w,-43.5+bob),fb=1,tote=((11+5*w,-41.5+bob),-7*w),tote_back=True,sway=4+w,mood="grin")))
     return o
 
 def backflip():
     air=dict(hip=(0,-42),neck=(2,-65),bow=1,near=(0,-90),nb=1,far=(12,-52),fb=1,tote=((0,-93),180),sway=2,mood="grin")
     def fly(g,dx,dy,foot,far,**k): return dict(air,foot=foot,foot_far=far,turn=(g,(0,-52),(dx,dy)),**k)
     P=[
-     dict(hip=(-6,-28),neck=(3,-49),bow=1,foot=(-7,0),foot_far=(8,0),near=(-17,-38),nb=1,far=(16,-46),fb=-1,tote=((-18.5,-36),24),sway=0,mood="calm"),
+     dict(hip=(-6,-28),neck=(3,-49),bow=1,foot=(-7,0),foot_far=(8,0),near=(-20,-36),nb=1,far=(16,-46),fb=1,tote=((-21.5,-34),24),sway=0,mood="calm"),
      dict(hip=(-1,-45),neck=(-5,-67),bow=3,foot=(-3,-6,34),foot_far=(4,-6,34),near=(-9,-90),nb=1,far=(9,-82),fb=1,tote=((-10,-93),172),tote_back=True,sway=-3,mood="grin"),
      fly(-62,-6,-22,(10,-20,10),(17,-24,10)),
      fly(-122,-6,-30,(12,-26,10),(18,-30,10)),
@@ -132,7 +133,7 @@ def backflip():
      fly(-280,12,-20,(-6,-4,30),(3,-6,20),fx=both(swoosh((12,-72),54,110,-6,MINT),burst((74,-83),17,GOLDY,False))),
      fly(-325,12,-10,(-4,-8,20),(8,-10,10)),
      dict(hip=(4,-29),neck=(14,-49),bow=1,foot=(-4,0),foot_far=(17,0),near=(32,-40),nb=-1,far=(-6,-44),fb=1,tote=((33.5,-38),-8),sway=-3,mood="grin"),
-     dict(hip=(-1,-42),neck=(1,-64),bow=1.6,hips=.2,foot=(-6,0),foot_far=(12,0),near=(-7,-46),nb=1,far=(17,-49),fb=-1,tote=((18,-47.5),0),tote_back=True,sway=1,mood="grin"),
+     dict(hip=(-1,-42),neck=(1,-64),bow=1.6,hips=.2,foot=(-6,0),foot_far=(12,0),near=(-7,-46),nb=1,far=(13,-45),fb=1,tote=((14,-43),0),tote_back=True,sway=1,mood="grin"),
     ]
     return [draw(p) for p in P]
 
@@ -141,7 +142,7 @@ def own_goal():
      dict(hip=(-8,-36),neck=(-14,-56),bow=3,hips=.3,shoulders=.45,foot=(-15,0),foot_far=(12,0,-8),near=(-34,-62),nb=1,far=(6,-66),fb=1,tote=((-36,-63),100),sway=-4,mood="grin"),
      dict(hip=(9,-33),neck=(17,-53),bow=2,hips=-.2,shoulders=.25,foot=(-19,-1.5,10),foot_far=(25,0),near=(39,-52),nb=1,far=(-5,-52),fb=1,tote=((41,-52),290),sway=14,mood="grin",fx=swoosh((12,-54),56,225,345,MINT)),
      dict(hip=(6,-37),neck=(12,-59),bow=1,foot=(-13,-1.5,10),foot_far=(20,0),near=(30,-72),nb=1,far=(-6,-50),fb=1,tote=((31,-74),215),sway=6,mood="calm",fx=swoosh((14,-66),44,80,-52,MINT)),
-     dict(hip=(1,-40),neck=(3,-62),bow=1,foot=(-9,0),foot_far=(14,0),near=(22,-73),nb=1,far=(10,-46),fb=-1,tote=((24,-79),128),sway=0,mood="ouch",fx=swoosh((8,-76),34,-10,-95,MINT)),
+     dict(hip=(1,-40),neck=(3,-62),bow=1,foot=(-9,0),foot_far=(14,0),near=(22,-73),nb=1,far=(9,-43),fb=1,tote=((24,-79),128),sway=0,mood="ouch",fx=swoosh((8,-76),34,-10,-95,MINT)),
      dict(hip=(-3,-39),neck=(-4,-61),bow=2,hips=.2,foot=(-10,0),foot_far=(12,0),near=(18,-70),nb=1,far=(12,-60),fb=1,tote=((22,-73),84),sway=-5,mood="ouch",fx=both(burst((4,-74),19,GOLDY,False)),props=both(bag((22,-73),84),duck(20,-96,20))),
      dict(hip=(-6,-37),neck=(-13,-57),bow=3,hips=.3,foot=(-14,0),foot_far=(12,-3,-18),near=(6,-46),nb=-1,far=(6,-70),fb=1,tote=((7,-44),-24),sway=-7,mood="ouch",tilt=-14,props=both(duck(31,-84,60),slip(20,-92,30))),
      dict(hip=(-4,-38),neck=(-7,-60),bow=2,hips=.2,foot=(-11,0),foot_far=(10,0),near=(5,-47),nb=-1,far=(2,-76),fb=1,tote=((6,-45),0),sway=-2,mood="ouch",tilt=-8,fx=stars((-7,-82),0),props=duck(34,-3,0)),
@@ -169,7 +170,7 @@ def hit():
      dict(hip=(-4,-39),neck=(-9,-60),bow=4,foot=(-11,0),foot_far=(11,0),near=(8,-48),nb=-1,far=(10,-66),fb=1,tote=((9.5,-46),-30),sway=-6,mood="ouch",tilt=-14,props=slip(26,-66,20)),
      dict(hip=(-7,-37),neck=(-15,-56),bow=4,foot=(-15,0),foot_far=(10,-3,-20),near=(6,-40),nb=-1,far=(6,-70),fb=1,tote=((8,-39),-42),sway=-9,mood="ouch",tilt=-20,props=both(slip(34,-78,60),duck(28,-52,20))),
      dict(hip=(-6,-37),neck=(-10,-58),bow=2,foot=(-14,0),foot_far=(9,0),near=(5,-42),nb=-1,far=(10,-56),fb=1,tote=((6,-40),-16),sway=-3,mood="ouch",tilt=-8,props=both(slip(38,-40,100),duck(36,-20,70))),
-     dict(hip=(-3,-40),neck=(-3,-62),bow=1.6,hips=.2,foot=(-9,0),foot_far=(11,0),near=(-8,-46),nb=1,far=(15,-48),fb=-1,tote=((16,-46),4),tote_back=True,sway=2,mood="calm"),
+     dict(hip=(-3,-40),neck=(-3,-62),bow=1.6,hips=.2,foot=(-9,0),foot_far=(11,0),near=(-8,-46),nb=1,far=(11,-44),fb=1,tote=((12,-42),4),tote_back=True,sway=2,mood="calm"),
     ]
     return [draw(p) for p in P]
 
@@ -179,7 +180,7 @@ def knockout():
     P=[
      dict(hip=(-7,-37),neck=(-15,-56),bow=4,foot=(-15,0),foot_far=(10,-3,-20),near=(6,-62),nb=-1,far=(6,-70),fb=1,sway=-9,mood="ouch",tilt=-20,props=bag((20,-84),150)),
      dict(hip=(-4,-38),neck=(-6,-60),bow=2,foot=(-12,0),foot_far=(8,0),near=(2,-46),nb=-1,far=(14,-58),fb=1,sway=0,mood="ouch",tilt=8,fx=stars((-3,-84),0),props=bag((26,-112),200)),
-     dict(hip=(2,-39),neck=(5,-60),bow=0,foot=(-4,0),foot_far=(14,0),near=(-10,-46),nb=1,far=(20,-46),fb=-1,sway=5,mood="ouch",tilt=-8,fx=stars((8,-84),1),props=bag((20,-128),240)),
+     dict(hip=(2,-39),neck=(5,-60),bow=0,foot=(-4,0),foot_far=(14,0),near=(-9,-39),nb=1,far=(18,-41),fb=1,sway=5,mood="ouch",tilt=-8,fx=stars((8,-84),1),props=bag((20,-128),240)),
      fall(-24,4,-3,props=bag((8,-134),280)),
      fall(-58,18,-6,props=bag((-8,-130),320)),
      fall(-90,36,-11),

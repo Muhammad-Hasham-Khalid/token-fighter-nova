@@ -1,5 +1,6 @@
-/// The rules of the one fighter who never wins: a builder who says yes to everything and tests nothing.
-/// Her own prompts are stunts. A stunt happens before the attacks of a round, always in the same order.
+/// The rules of the fighter who hallucinates most: a builder who says yes to everything and tests nothing.
+/// When she gets one of her own prompts right, it hits like any other. When she does not, most of them are
+/// stunts. A stunt happens before the attacks of a round, always in the same order.
 namespace engine
 
 /// What an opponent keeps when the builder should have knocked it out.
@@ -16,7 +17,7 @@ const QUOTE_SHARE: f64 = 0.02
 const DISCOUNT_HEALS: f64 = 0.5
 const DOOR_DAMAGE: f64 = 7.0
 const MOVE_SHARE: f64 = 0.6
-/// Live Edit: the part of each hit that swings back into her own face.
+/// Live Edit: the part of each wrong hit that swings back into her own face.
 pub const LIVE_EDIT_SHARE: f64 = 0.5
 
 /// Damage that is on its way. `due` is the round in which it arrives, or 0 for none.
@@ -40,20 +41,18 @@ pub struct Act {
 pub const MOST_ACTS: u64 = 4
 
 /// The builder is no model. She is the only one with this skill, wherever she is in the list.
-pub fn Fighter.never_wins(f: Fighter) -> bool { f.skill == .LiveEdit }
-
-pub fn never_wins(id: u64) -> bool { fighter(id).never_wins() }
+pub fn is_builder(id: u64) -> bool { fighter(id).skill == .LiveEdit }
 
 /// Health of both sides while a round goes on, and whether it already decided the match.
 @derive(Copy)
 pub struct Ledger { pub fighters: [u64; 2], pub hp: [f64; 2], pub is_draft: [bool; 2] }
 
-/// `by` hits the other side. The builder can bring nobody to zero: then her win stays a draft, and she
-/// goes down herself.
-pub fn Ledger.hit(mut l: Ledger, by: u64, amount: f64) {
+/// `by` hits the other side. The builder cannot knock anyone out with something that she made up: then her
+/// win stays a draft, and she goes down herself.
+pub fn Ledger.hit(mut l: Ledger, by: u64, amount: f64, is_right: bool) {
     let foe = 1 - by
     let left = l.hp[foe] - amount
-    if left <= 0.0 && amount > 0.0 && never_wins(l.fighters[by]) {
+    if left <= 0.0 && amount > 0.0 && !is_right && is_builder(l.fighters[by]) {
         l.hp[foe] = std.f64.min(l.hp[foe], DRAFT_HP)
         l.hp[by] = 0.0
         l.is_draft[by] = true
@@ -89,21 +88,16 @@ pub fn Ledger.play(mut l: Ledger, side: u64, stunt: Stunt, raw: f64, is_overcloc
         .MovedStore => l.hurt(side, amount)
         .StackedDiscounts => l.heal(1 - side, amount)
         .MinimumOrder => {
-            l.hit(side, amount)
+            l.hit(side, amount, false)
             if is_overclocked { l.hurt(side, amount * LIVE_EDIT_SHARE) }
         }
         .QuoteForm => {
-            l.hit(side, amount)
+            l.hit(side, amount, false)
             if is_overclocked { l.hurt(side, amount * LIVE_EDIT_SHARE) }
         }
         _ => {}
     }
     amount
-}
-
-/// Two builders always go down together.
-pub fn Ledger.close(mut l: Ledger) {
-    if l.is_over() && never_wins(l.fighters[0]) && never_wins(l.fighters[1]) { l.hp = [0.0, 0.0] }
 }
 
 /// Writes the damage of a Net 30 deal down for later.

@@ -201,7 +201,7 @@ priv fn Scene.opening_cues(s: Scene, side: u64) -> Vec<Cue> {
     if strike.kind != .Prompt { return cues }
     cues.push(Cue { at: REVEAL_SECONDS, sound: .Charge, fighter })
     if strike.is_thinking { cues.push(Cue { at: REVEAL_SECONDS, sound: .Think, fighter: 0 }) }
-    if !strike.is_right { cues.push(Cue { at: LAUNCH_AT - 0.5, sound: .Glitch, fighter }) }
+    if !strike.is_right { cues.push(Cue { at: LAUNCH_AT - DREAM_SECONDS, sound: .Glitch, fighter }) }
     cues
 }
 

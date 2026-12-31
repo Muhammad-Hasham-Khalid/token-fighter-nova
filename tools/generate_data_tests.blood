@@ -2,9 +2,9 @@ namespace tools.generate_data
 
 priv fn sample_fighter() -> FighterRow {
     FighterRow {
-        stageName: "Stage 1", hp: 87.0, contextK: 1000.0, index: 26.0,
+        stageName: "Stage 1", hp: 87.0, contextK: 1000.0, index: 26.0, hallucination: 9.8,
         kiloTokens: 40.7, price: 0.5, house: "", title: "", skill: "Volta",
-        skillName: "", skillText: "", intro: "", shortLine: "", longLine: "", guardLine: "", restLine: "", winLine: "", loseLine: "",
+        skillName: "", skillText: "", intro: "", shortLine: "", longLine: "", guardLine: "", restLine: "", wrongLine: "", factCheck: "", winLine: "", loseLine: "",
     }
 }
 
