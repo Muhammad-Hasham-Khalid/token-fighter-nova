@@ -19,7 +19,10 @@ def cut(c,r):
     ex=a[...,1]-np.maximum(a[...,0],a[...,2]); al=1-np.clip((ex-8)/80,0,1)
     o=(a-(1-al)[...,None]*GREEN)/np.maximum(al,.05)[...,None]
     o[...,1]=np.minimum(o[...,1],np.maximum(np.maximum(o[...,0],o[...,2]),0)+4)
-    return np.dstack([np.clip(o,0,255),al*255])
+    k=(al**4)[...,None]; o=np.clip(o,0,255)*k+np.array([9,9,14.])*(1-k)      # the edge of the drawing is ink, without a green rim
+    lum=o.max(-1); grey=(lum-o.min(-1)<60)&(lum>55); near=np.asarray(Image.fromarray(((al<.5)*255).astype('uint8')).filter(ImageFilter.MaxFilter(5)))>0
+    y=np.arange(o.shape[0])[:,None]; o=np.where((grey&near&(y<170))[...,None],np.array([14,14,20.]),o)
+    return np.dstack([o,al*255])
 def area(shape,poly,soft=.6):
     m=Image.new('L',(shape[1],shape[0])); ImageDraw.Draw(m).polygon(poly,fill=255)
     return np.asarray(m.filter(ImageFilter.GaussianBlur(soft))).astype(float)/255
@@ -57,19 +60,9 @@ def pixels(a,scale,w,h,feet,at):
     """a scaled down so that the point `at` of it is at `feet`"""
     n=4; Y,X=np.mgrid[0:h*n,0:w*n].astype(float); X=((X+.5)/n-feet[0])/scale+at[0]-.5; Y=((Y+.5)/n-feet[1])/scale+at[1]-.5
     o=sample(a,X,Y); o[...,:3]*=o[...,3:]/255; o=o.reshape(h,n,w,n,4).mean((1,3)); al=o[...,3]/255; c=o[...,:3]/np.maximum(al,1e-3)[...,None]
-    im=Image.fromarray(np.clip(c,0,255).astype('uint8')); c=np.asarray(im.filter(ImageFilter.UnsharpMask(1.2,90,0))).astype(float); c=np.clip(c,np.asarray(im.filter(ImageFilter.MinFilter(3))),np.asarray(im.filter(ImageFilter.MaxFilter(3))))
-    c=255*np.power(np.clip(c,0,255)/255,.88)
-    d=((lab(c)*np.array([1,1.7,1.7]))[:,:,None]-PL)**2; i=d.sum(-1).argmin(-1); solid=al>.5
-    # a pixel that is alone among others takes their colour, so that cloth stays calm
-    for _ in range(2):
-        j=i.copy()
-        for y in range(1,h-1):
-            for x in range(1,w-1):
-                if solid[y,x]:
-                    around=[i[y+p,x+q] for p in(-1,0,1) for q in(-1,0,1) if (p or q) and solid[y+p,x+q]]
-                    if around and around.count(i[y,x])==0: j[y,x]=max(set(around),key=around.count)
-        i=j
-    out=np.zeros((h,w,4),'uint8'); out[solid,:3]=np.array(PAL)[i[solid]]; out[solid,3]=255; return Image.fromarray(out,'RGBA')
+    # the sheet is painted, so all its colours stay. A little sharper, for what the small size takes away.
+    solid=al>.5; im=Image.fromarray(np.clip(c,0,255).astype('uint8')); c=np.asarray(im.filter(ImageFilter.UnsharpMask(.8,60,0))).astype(float); c=255*np.power(np.clip(c,0,255)/255,.9)
+    out=np.zeros((h,w,4),'uint8'); out[solid,:3]=c[solid].round(); out[solid,3]=255; return Image.fromarray(out,'RGBA')
 
 def box(m,f): return np.asarray(Image.fromarray(m.astype('uint8')).filter(f)).astype(float)
 def ink(a,*but):
@@ -121,13 +114,15 @@ FEATURES={'near':(7,7,(
 "....iiiiRooRRi.....",
 ".....iiiiRRRi......"))}
 HOOP={'near':((3,16,'y'),(3,17,'Y'),(4,18,'y'),(5,17,'y')),'wide':((1,19,'y'),(1,20,'Y'),(2,21,'y'),(3,20,'y'))}
-STRAND={'near':((22,13),(23,14),(24,15),(24,16),(24,17),(23,18),(23,19)),'wide':((22,6),(23,7),(23,8),(22,9),(21,19),(22,20),(22,21))}
+STRAND={'near':(),'wide':((22,6),(23,7),(23,8),(22,9),(21,19),(22,20),(22,21))}
 KIND={}
+TRACE=.25; TRACED='#d5m/rRo+' # how much the traced features lie over the paint
 def eyes(f,kind):
     left,top,rows=FEATURES[kind]
     for y,row in enumerate(rows):
         for x,c in enumerate(row):
-            if c!='.': f.putpixel((x+left+6,y+top+6),tuple(INK_OF[c])+(255,))
+            if c in TRACED:
+                p=(x+left+6,y+top+6); q=f.getpixel(p); t=TRACE; f.putpixel(p,tuple(round(q[i]*(1-t)+INK_OF[c][i]*t) for i in range(3))+(255,))
     for x,y,c in HOOP[kind]: f.putpixel((x+6,y+6),INK_OF[c]+(255,))
     KIND[id(f)]=STRAND[kind]; return f
 def neck(a,poly):
@@ -146,8 +141,8 @@ def face(a,poly,eye,jaw,thick):
             o=sample(b,X,Y)[...,:3].reshape(h,n,w,n,3).mean((1,3)); k=sample(np.dstack([np.zeros(a.shape[:2]+(3,)),area(a.shape,poly,.1)*255]),X,Y)[...,3].reshape(h,n,w,n).mean((1,3))/255
             z=o[14:24,10:30].max(-1).std()
             if best is None or z>best[0]: best=(z,o,k,(ox,oy))
-    _,o,k,off=best; o=np.clip((o-128)*1.15+138,0,255); P=lab(np.array(SKIN)); i=((lab(o)[:,:,None]-P)**2).sum(-1).argmin(-1)
-    out=np.zeros((h,w,4),'uint8'); out[k>.5,:3]=np.array(SKIN)[i[k>.5]]; out[k>.5,3]=255; out=Image.fromarray(out,'RGBA'); d=ImageDraw.Draw(out)
+    _,o,k,off=best; P=lab(np.array(SKIN)); i=((lab(o)[:,:,None]-P)**2).sum(-1).argmin(-1)
+    out=np.zeros((h,w,4),'uint8'); o=np.asarray(Image.fromarray(np.clip(o,0,255).astype('uint8')).filter(ImageFilter.UnsharpMask(.8,70,0))); out[k>.5,:3]=(255*np.power(o/255,.92))[k>.5]; out[k>.5,3]=255; out=Image.fromarray(out,'RGBA'); d=ImageDraw.Draw(out)
     # the ink line around the jaw, without a gap, and thicker under the chin
     q=[(round((x-eye[0])/FW+20-off[0]),round((y-eye[1])/FW+20-off[1])) for x,y in jaw]; d.line(q,fill=(9,9,15,255))
     p=q[thick[0]:thick[1]]; d.line([(x,y+1) for x,y in p],fill=(9,9,15,255)); return out
@@ -162,7 +157,7 @@ def outline(im):
 def clothes(a,top):
     """Black cloth a little lighter, because the street of the game is dark."""
     v=a[...,:3].max(-1); grey=(v-a[...,:3].min(-1)<22)&(v<100)&(v>16); y=np.arange(a.shape[0])[:,None]
-    b=a.copy(); k=(grey*smooth(top,top+20,y))[...,None]; b[...,:3]=b[...,:3]*(1-k)+(b[...,:3]*1.3+np.array([9,9,18.]))*k; return b
+    b=a.copy(); k=(grey*smooth(top,top+20,y))[...,None]; b[...,:3]=b[...,:3]*(1-k)+(b[...,:3]*1.15+np.array([4,4,9.]))*k; return b
 
 gr0=cut(1,1); gr0[82:92,219:225,:3]=(250,205,165)
 # ---- standing: the three-quarter pose, turned to her opponent, with each glove on its own hand
