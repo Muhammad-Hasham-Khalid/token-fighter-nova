@@ -67,7 +67,11 @@ class Body:
     def __init__(s, p):
         s.p = p; s.hip, s.neck = p["hip"], p["neck"]
         dx, dy = s.neck[0]-s.hip[0], s.neck[1]-s.hip[1]; l = math.hypot(dx, dy); s.up = (dx/l, dy/l); s.l = l
-    def torso(s, u, v): return (s.hip[0]+s.up[0]*v*s.l - s.up[1]*u, s.hip[1]+s.up[1]*v*s.l + s.up[0]*u)
+        s.bow, s.hips, s.shoulders = p.get("bow", 0), p.get("hips", 0), p.get("shoulders", 0)
+    def torso(s, u, v):
+        """bow curves the spine to the front. hips and shoulders tilt their line, above 0 is lower at the front."""
+        w = min(max(v, 0), 1); u += s.bow*math.sin(w*math.pi); drop = (u - s.bow*math.sin(w*math.pi))*(s.hips*(1-w) + s.shoulders*w)
+        return (s.hip[0]+s.up[0]*v*s.l - s.up[1]*u, s.hip[1]+s.up[1]*v*s.l + s.up[0]*u + drop)
 
 FACE = """
 ...SSSSSS...

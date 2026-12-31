@@ -52,7 +52,7 @@ def draw(p):
     tail(a,head,tilt,p.get("sway",0))
     s=T(2.8,.92); e,h=joint(s,p["far"],12.5,12.5,p.get("fb",1))
     if not p.get("far_front"): sleeve(a,s,e,h,ND,PINK); glove(a,h,e,PINK)
-    for foot,off,tr,far in ((p["foot_far"],1.8,BD,True),(p["foot"],-1.2,BLACK,False)):
+    for foot,off,tr,far in ((p["foot_far"],3,BD,True),(p["foot"],-2.4,BLACK,False)):
         ank=(foot[0],foot[1]-4); hp=T(off,.03); k,an=joint(hp,ank,20,20,-1); mid=((k[0]+an[0])/2-.4,(k[1]+an[1])/2)
         m=a.tube([hp,(k[0]*.4+hp[0]*.6,k[1]*.4+hp[1]*.6),k,mid,(an[0],an[1]-1.5)],[11.4,10.4,8,7.6,6],tr)
         if not far:
@@ -98,19 +98,21 @@ def burst(c,r):
     return paint
 
 def idle(n=8):
+    """Feet wide, weight on the back leg, hips and shoulders tilted against each other, the pink fist ready."""
     o=[]
     for i in range(n):
-        w=math.sin(i/n*math.tau); q=w*.9
-        o.append(draw(dict(hip=(0,-43),neck=(1,-66-q),foot=(-7,0),foot_far=(8,0),near=(-5,-46-q*.4),nb=1,far=(16,-63-q),fb=1,far_front=True,sway=w*1.2,mood="calm")))
+        w=math.sin(i/n*math.tau); q=w*.8
+        o.append(draw(dict(hip=(-3,-42),neck=(-1.4,-65-q),bow=2,hips=.32,shoulders=-.26,foot=(-9,0),foot_far=(15,0,-3),
+            near=(-9,-47-q*.4),nb=1,far=(16,-61-q),fb=1,far_front=True,sway=1+w*1.2,tilt=0,mood="blink" if i==5 else "calm")))
     return o
 
 def attack():
     P=[
-     dict(hip=(-2,-41),neck=(-2,-63),foot=(-10,0),foot_far=(10,0),near=(9,-56),nb=-1,far=(17,-64),fb=1,far_front=True,sway=0),
-     dict(hip=(-6,-38),neck=(-10,-60),foot=(-15,0),foot_far=(9,0),near=(5,-60),nb=-1,far=(-4,-54),fb=1,sway=-4,far_front=True),
-     dict(hip=(5,-38),neck=(9,-60),foot=(-14,0),foot_far=(20,0),near=(8,-52),nb=1,far=(26,-60),fb=1,sway=9,far_front=True,tilt=2),
-     dict(hip=(10,-36),neck=(17,-57),foot=(-14,0),foot_far=(26,0),near=(4,-50),nb=1,far=(45,-55),fb=1,sway=14,far_front=True,tilt=4,fx=burst((54,-55),17)),
-     dict(hip=(9,-37),neck=(15,-58),foot=(-13,0),foot_far=(25,0),near=(4,-49),nb=1,far=(42,-55),fb=1,sway=9,far_front=True,tilt=2),
-     dict(hip=(2,-41),neck=(4,-64),foot=(-9,0),foot_far=(12,0),near=(0,-46),nb=1,far=(20,-62),fb=1,far_front=True,sway=2),
+     dict(hip=(-3,-39),neck=(-3,-61),bow=2,hips=.2,shoulders=0,foot=(-13,0),foot_far=(13,0),near=(10,-60),nb=1,far=(16,-65),fb=1,far_front=True,sway=0),
+     dict(hip=(-9,-35),neck=(-13,-56),bow=2.6,hips=.3,shoulders=.35,foot=(-18,0),foot_far=(13,0,-8),near=(2,-59),nb=1,far=(-7,-50),fb=1,sway=-5,tilt=0),
+     dict(hip=(4,-34),neck=(8,-55),bow=3,hips=-.1,shoulders=.1,foot=(-20,-1.2,8),foot_far=(21,0),near=(21,-58),nb=1,far=(28,-56),fb=1,sway=10,far_front=True,tilt=0),
+     dict(hip=(11,-30),neck=(20,-50),bow=1.4,hips=-.2,shoulders=.3,foot=(-24,-1.8,12),foot_far=(29,0),near=(33,-54),nb=1,far=(50,-50),fb=1,sway=16,far_front=True,tilt=0,fx=burst((59,-50),17)),
+     dict(hip=(10,-31),neck=(17,-51),bow=1.4,hips=-.2,shoulders=.25,foot=(-22,-1.5,10),foot_far=(28,0),near=(30,-55),nb=1,far=(46,-51),fb=1,sway=10,far_front=True,tilt=0),
+     dict(hip=(0,-39),neck=(2,-61),bow=2,hips=.2,shoulders=-.1,foot=(-12,0),foot_far=(15,0),near=(-6,-46),nb=1,far=(20,-60),fb=1,far_front=True,sway=2),
     ]
     return [draw(p) for p in P]

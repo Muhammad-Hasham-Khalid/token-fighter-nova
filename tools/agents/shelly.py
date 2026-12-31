@@ -50,8 +50,8 @@ def draw(p):
     s=T(2.5,.93); e,h=joint(s,p["far"],12,12,p.get("fb",1))
     a.tube([s,e,h],[6,5,4.2],GDARK); a.tube([h,(h[0]+.6,h[1]+1)],[3.6,3.4],SKD)
     # legs
-    for foot,off,tr,bt,bend in ((p["foot_far"],1.6,WDARK,("#0e3a2a","#1c6a4a","#0b2f23"),-1),(p["foot"],-1.2,WHITE,BOOT,-1)):
-        ank=(foot[0],foot[1]-4); hp=T(off,.03); k,an=joint(hp,ank,19,19,bend)
+    for foot,off,tr,bt,bend in ((p["foot_far"],2.8,WDARK,("#0e3a2a","#1c6a4a","#0b2f23"),-1),(p["foot"],-2.4,WHITE,BOOT,-1)):
+        ank=(foot[0],foot[1]-4); hp=T(off,.03); k,an=joint(hp,ank,19.5,19.5,bend)
         a.tube([hp,(k[0]*.35+hp[0]*.65,k[1]*.35+hp[1]*.65),k,((k[0]+an[0])/2-.4,(k[1]+an[1])/2),an],[11,9.4,6.4,6,4],tr)
         boot(a,an,foot[2] if len(foot)>2 else 0,bt)
     # blazer over shirt
@@ -72,20 +72,22 @@ def draw(p):
     return a.im
 
 def idle(n=8):
+    """Weight on the back leg, that hip up and out, the front leg loose, the shoulders tilted the other way."""
     o=[]
     for i in range(n):
-        w=math.sin(i/n*math.tau); q=w*.9
-        g=(16,-46-q*.6)
-        o.append(draw(dict(hip=(0,-42),neck=(1,-65-q),foot=(-6,0),foot_far=(7,0),near=(-4,-45-q*.4),nb=1,far=g,fb=-1,tote=((17+round(w*.6),-44.5-q*.6),0),tote_back=True,sway=1+w,mood="blink" if i==5 else "grin")))
+        w=math.sin(i/n*math.tau); q=w*.8
+        o.append(draw(dict(hip=(-2.4,-42.4),neck=(-1,-65-q),bow=1.6,hips=.3,shoulders=-.24,foot=(-3,0),foot_far=(12,0,-3),
+            near=(-8,-47-q*.3),nb=1,far=(17,-49-q*.5),fb=-1,tote=((18+round(w*.6),-47.5-q*.5),0),tote_back=True,
+            sway=1.5+w,tilt=0,mood="blink" if i==5 else "grin")))
     return o
 
 def attack():
     P=[
-     dict(hip=(-1,-40),neck=(-2,-62),foot=(-9,0),foot_far=(9,0),near=(-17,-50),nb=1,far=(9,-54),fb=-1,tote=((-19,-49),18),sway=0,mood="calm"),
-     dict(hip=(-4,-38),neck=(-9,-59),foot=(-13,0),foot_far=(9,0),near=(-29,-66),nb=1,far=(9,-60),fb=-1,tote=((-31,-67),105),sway=-3,mood="calm",tilt=-4),
-     dict(hip=(1,-39),neck=(1,-62),foot=(-13,0),foot_far=(12,0),near=(-1,-85),nb=1,far=(12,-50),fb=1,tote=((-1,-88),205),tote_back=True,sway=5,mood="grin",fx=swoosh((-1,-66),50,175,262,MINT)),
-     dict(hip=(8,-36),neck=(14,-57),foot=(-15,0,0),foot_far=(23,0),near=(35,-63),nb=1,far=(-4,-46),fb=-1,tote=((37,-63.5),282),sway=13,mood="grin",tilt=4,fx=swoosh((10,-60),56,235,352,MINT)),
-     dict(hip=(9,-35),neck=(18,-55),foot=(-14,0,0),foot_far=(24,0),near=(36,-44),nb=-1,far=(0,-44),fb=-1,tote=((37,-43),330),sway=9,mood="grin",tilt=8),
-     dict(hip=(2,-40),neck=(4,-63),foot=(-9,0),foot_far=(12,0),near=(18,-45),nb=-1,far=(-2,-46),fb=-1,tote=((19,-43),8),sway=2,mood="calm"),
+     dict(hip=(-3,-39),neck=(-5,-61),bow=2,hips=.2,shoulders=.3,foot=(-11,0),foot_far=(11,0),near=(-20,-49),nb=1,far=(12,-62),fb=1,tote=((-21.5,-48),14),sway=0,mood="calm"),
+     dict(hip=(-8,-36),neck=(-14,-56),bow=3,hips=.3,shoulders=.45,foot=(-15,0),foot_far=(12,0,-8),near=(-34,-62),nb=1,far=(6,-66),fb=1,tote=((-36,-63),100),sway=-4,mood="calm",tilt=-6),
+     dict(hip=(1,-38),neck=(0,-61),bow=4,hips=-.1,shoulders=-.3,foot=(-17,-1.2,8),foot_far=(15,0),near=(-5,-84),nb=1,far=(14,-56),fb=1,tote=((-5.5,-87),200),tote_back=True,sway=6,mood="grin",tilt=0,fx=swoosh((-3,-66),50,175,258,MINT)),
+     dict(hip=(10,-31),neck=(19,-51),bow=2,hips=-.2,shoulders=.25,foot=(-21,-1.5,10),foot_far=(27,0),near=(41,-56),nb=1,far=(-3,-50),fb=1,tote=((43.5,-56),283),sway=14,mood="grin",tilt=0,fx=swoosh((14,-52),58,235,351,MINT)),
+     dict(hip=(11,-30),neck=(24,-47),bow=1,hips=-.2,shoulders=.4,foot=(-20,-1.5,10),foot_far=(28,0),near=(41,-34),nb=-1,far=(2,-47),fb=1,tote=((42,-33),328),sway=10,mood="grin",tilt=10),
+     dict(hip=(2,-39),neck=(5,-61),bow=1.6,hips=.2,shoulders=0,foot=(-10,0),foot_far=(14,0),near=(18,-44),nb=-1,far=(-4,-46),fb=1,tote=((19,-42),6),sway=3,mood="calm"),
     ]
     return [draw(p) for p in P]
