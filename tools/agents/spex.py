@@ -33,6 +33,19 @@ def tail(a,h,tilt,sway):
         q=curve([(x-3-u,y-1),(x-7-u*.5-sway*.6,y+5),(x-7-u*.6-sway*.8,y+13),(x-10-u*.5-sway*1.1,y+21),(x-9.4-sway*1.3,y+30)],False,6)
         for s,t in zip(q,q[1:]): a.line(s,t,c,1,m)
 
+# Thin cat-eye spectacles: K is the frame, the bridge and the arm to the ear, l clear glass over skin, g its glint.
+GLASSES=("K.........K.",
+         ".KKKKK.KKKK.",
+         "KKgllKKKglK.",
+         ".KlweKsKweK.",
+         ".KlllKsKllK.",
+         "..KKK...KK..")
+def glasses(a,f,mood):
+    tone={"K":"#0c0c12","l":"#f0c094","g":"#ffffff","w":"#ffffff","e":"#5a3018","s":"#c98f63"}
+    for v,row in enumerate(GLASSES):
+        for u,c in enumerate(row):
+            if c in tone: a.dot(*f(-5+u,-3+v),tone["l"] if mood=="blink" and c in "we" else tone[c])
+
 def draw(p):
     a=Art(); b=Body(p); T=b.torso; n=b.neck; tilt=p.get("tilt",0)
     head=(n[0]+1.4+b.up[0]*8,n[1]-9.4); f=around(head,tilt)
@@ -67,9 +80,7 @@ def draw(p):
     a.poly([f(-6.4,4),f(-7.4,-1),f(-6.6,-6.4),f(-2,-9.2),f(2.6,-8.8),f(6,-6),f(6,-3.8),f(2.6,-5.6),f(-1.4,-4.6),f(-3.6,-1.4),f(-4,3)],HAIR,smooth=True,dark=1)
     a.line(f(-4.6,-5),f(1,-7.4),HAIR[1]); a.line(f(-5.4,-2),f(-1.6,-6),"#4c4c70")
     a.tube([f(-5.6,-7.4),f(-7.4,-6.2)],[4,4],("#2f8fd0","#7cc6f2","#1f659a"),dark=1)
-    # cat-eye glasses
-    for u,v in ((-3,-2),(-2,-2),(-1,-2),(0,-2),(1,-2),(-2,-1),(-2,0),(-1,1),(0,1),(1,0),(1,-1),(2,-1),(3,-2),(4,-2),(5,-2),(3,-1),(3,0),(4,1),(5,0),(5,-1),(-3,-3)): a.dot(*f(u,v),"#0c0c12")
-    for u,v,c in ((-1,-1,"#bfe4ff"),(0,-1,"#ffffff"),(-1,0,"#ffffff"),(0,0,"#3a2418"),(4,-1,"#bfe4ff"),(4,0,"#3a2418")): a.dot(*f(u,v),c)
+    glasses(a,f,p.get("mood","calm"))
     for u,v in ((-4,3),(-5,4),(-5,5),(-4,6),(-3,5),(-3,4)): a.dot(*f(u,v),GOLD if v<5 else GD)
     if p.get("far_front"): sleeve(a,s,e,h,ND,PINK); glove(a,h,e,PINK)
     s=T(-3.6,.9); e,h=joint(s,p["near"],12.5,12.5,p.get("nb",1)); sleeve(a,s,e,h,NAVY,PINK); glove(a,h,e,BLACK)
