@@ -39,7 +39,7 @@ Esc goes back to the title. Taps and clicks work too, except with two players.
 
 ## The fighter who never wins
 
-Shelly Cartwrong is a friendly parody of eager AI agents that build online stores. She says yes to everything, starts at once,
+Shelly is a friendly parody of eager AI agents that build online stores. She says yes to everything, starts at once,
 and her plans go a little wrong. She has the least health and the lowest index, she is open from level 1, and she cannot win, also
 when a person plays her:
 
@@ -91,7 +91,7 @@ of real answers.
 | `python3 scripts/balance.py [matches]` | Plays every pair of fighters and reports win rates. `--tune` adjusts health. Shelly is left out of both, because she never wins. |
 | `scripts/build.sh` | Builds the site into `dist/`. Commit the result. |
 | `uv run -q tools/bake_art.py` | Packs `art/` into `web/public/atlas.png`. Needed only when the art changes. |
-| `uv run -q tools/agents/draw_agents.py` | Draws the sprites of Shelly Cartwrong and Spex in `art/`. Run `tools/bake_art.py` after it. |
+| `uv run -q tools/agents/draw_agents.py` | Draws the sprites of Shelly and Spex in `art/`. Run `tools/bake_art.py` after it. |
 | `uv run -q tools/draw_props.py` | Draws the props of Shelly's stunts in `art/`. Run `tools/bake_art.py` after it. |
 | `uv run -q tools/bake_sounds.py` | Packs `art/sounds/` and `art/ambience/` into the two mp3 files in `web/public/`. Needs `ffmpeg`, and only when the sounds change. |
 | `uv run -q tools/train_judge.py` | Learns to read typed prompts again, after a change in `engine/data/`. Never add the check prompts to the ones it learns from. |
@@ -102,7 +102,7 @@ The build needs LLVM's `wasm-ld`. It finds the one from a Rust toolchain, or use
 
 `NAME_MODE=real scripts/build.sh` puts a site with real model names in `dist-real/`. It is for private
 use only, so git ignores that folder. See it with `npx wrangler dev --assets dist-real`. It needs `engine/data/real-names.json`, which git ignores: one JSON object with
-each `stageName` as a key and the real name as its value. Shelly Cartwrong and Spex are not models, so they keep their names there and are not in that file.
+each `stageName` as a key and the real name as its value. Shelly and Spex are not models, so they keep their names there and are not in that file.
 
 ## Putting it online
 

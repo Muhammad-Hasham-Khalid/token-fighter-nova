@@ -45,21 +45,21 @@ FIGHTERS = [
     ("medieval-king-pack", 2, 6, ("attack1", 3), ("attack2", 3)),
     ("hero-knight", 3, 11, ("attack1", 3), ("attack2", 3)),
     ("wizard-pack", 2, 6, ("attack1", 4), ("attack2", 5)),
-    ("shelly-cartwrong", 2, 8, ("attack1", 3), ("attack2", 6)),
+    ("shelly", 2, 8, ("attack1", 3), ("attack2", 6)),
     ("spex", 2, 8, ("attack1", 3), ("attack2", 3)),
 ]
 # The fighters that tools/agents draws. A tote or a cable can touch the floor too, so the point between
 # their feet cannot be measured. It comes from tools/agents/rig.py.
-KNOWN_FEET = {"shelly-cartwrong": (96, 156), "spex": (96, 156)}
+KNOWN_FEET = {"shelly": (96, 156), "spex": (96, 156)}
 # How far from its target the art of an agent stands, in sprite pixels.
 STANDS = {
-    ("shelly-cartwrong", "attack1"): 62, ("shelly-cartwrong", "attack2"): 72,
+    ("shelly", "attack1"): 62, ("shelly", "attack2"): 72,
     ("spex", "attack1"): 57, ("spex", "attack2"): 47, ("spex", "low-jab"): 60, ("spex", "cable-strike"): 77,
     ("spex", "backflip-kick"): 61, ("spex", "front-flip-kick"): 70, ("spex", "double-strike"): 74, ("spex", "cable-flip"): 78,
 }
 # Frames that stay for longer than one step: how many steps each frame of a sheet gets.
 STEPS = {
-    ("shelly-cartwrong", "death"): (1, 2, 2, 2, 1, 1, 1, 2, 1, 2, 1, 1), ("spex", "death"): (1, 1, 2, 2, 2, 1, 1, 2, 2, 2),
+    ("shelly", "death"): (1, 2, 2, 2, 1, 1, 1, 2, 1, 2, 1, 1), ("spex", "death"): (1, 1, 2, 2, 2, 1, 1, 2, 2, 2),
     ("spex", "rest"): (3, 2, 3, 3, 3, 3, 3, 3),
 }
 # The names of the other actions in the packs. The first file that exists is used.
