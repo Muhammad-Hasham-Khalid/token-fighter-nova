@@ -196,14 +196,12 @@ def dummy(x,g=0,dy=0,lean=0,bound=0,arms=0):
     a.outline("#2b303b"); return a.im
 
 def whip(*pts,tip=True,grip=True):
-    """The cable in the air: black, with a light edge, a dark grip in her fist and a gold end."""
+    """The cable in the air: one pixel of twisted jacket inside the outline, with a small gold plug at the end."""
     def paint(a):
         q=curve(list(pts),False,8)
-        for u,v in zip(q,q[1:]): a.line(u,v,"#17171c",2)
-        for k,(u,v) in enumerate(zip(q,q[1:])):
-            if k%4!=3: a.line((u[0],u[1]-1),(v[0],v[1]-1),"#5a5a70")
-        if grip: a.tube([q[0],q[min(3,len(q)-1)]],[3.6,3],("#2b2b33","#5a5a70","#17171c"),dark=1); a.dot(*q[min(4,len(q)-1)],GOLD)
-        if tip: a.tube([q[-2],q[-1]],[3,3],(GOLD,"#ffe29a",GD),dark=0)
+        for k,(u,v) in enumerate(zip(q,q[1:])): a.line(u,v,"#6a6a82" if k%3 else "#24242c")
+        if grip: a.line(q[0],q[min(2,len(q)-1)],"#2b2b33",2); a.dot(*q[min(3,len(q)-1)],GOLD)
+        if tip: a.tube([q[-2],q[-1]],[2,2],(GOLD,"#ffe29a",GD),dark=0)
     return paint
 def hold(x,g=0,dy=0):
     """Where the cable meets the wraps on the partner, and a point just before it."""
@@ -252,9 +250,9 @@ def flip_rows():
     return [
      (with_(WIND,under=whip((-19,-81),(-36,-96),(-56,-88),(-66,-64))),P()),
      (with_(LASH,far=(36,-68),sway=11,props=whip((37,-69),(50,-90),(70,-98),(88,-84),(88,-66))),P(arms=1)),
-     (with_(LASH,sway=8,far=(38,-58),props=whip((39,-58),(54,-56),hold(78),tip=False)),P(78,0,0,bound=2)),
-     (with_(pull,props=whip((10,-53),(38,-55),hold(72,-9),tip=False)),P(72,-9,0,bound=3)),
-     (with_(pull,hip=(-9,-32),neck=(-18,-51),far=(5,-50),near=(2,-47),props=whip((6,-50),(34,-55),hold(67,-16,-3),tip=False)),P(67,-16,-3,bound=3)),
+     (with_(LASH,sway=8,far=(38,-58),props=whip((39,-58),(56,-53),hold(78),tip=False)),P(78,0,0,bound=2)),
+     (with_(pull,props=whip((10,-53),(40,-51),hold(72,-9),tip=False)),P(72,-9,0,bound=3)),
+     (with_(pull,hip=(-9,-32),neck=(-18,-51),far=(5,-50),near=(2,-47),props=whip((6,-50),(36,-51),hold(67,-16,-3),tip=False)),P(67,-16,-3,bound=3)),
      (with_(heave,props=whip((9,-83),(20,-90),hold(58,-62,-40),tip=False)),P(58,-62,-40,bound=3)),
      (with_(heave,neck=(-8,-60),near=(1,-83),far=(5,-84),props=whip((5,-86),(24,-92),hold(56,-150,-52),tip=False)),P(56,-150,-52,bound=3)),
      (with_(heave,hip=(2,-37),neck=(5,-58),near=(21,-74),far=(25,-74),sway=4,props=whip((26,-75),(46,-72),hold(66,-225,-32),tip=False)),P(66,-225,-32,bound=3)),
