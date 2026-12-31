@@ -167,9 +167,9 @@ test "her prompts reach nobody else, and she gets no others" {
     }
 }
 
-test "she has the least health and the lowest index of all, and everyone can play her from the start" {
+test "she has the least health and the lowest index of all" {
     let she = fighter(builder())
-    assert she.unlock == 1
+    assert never_wins(builder())
     for id in 0..FIGHTER_COUNT { if !never_wins(id) { assert fighter(id).hp > she.hp && fighter(id).index > she.index } }
 }
 

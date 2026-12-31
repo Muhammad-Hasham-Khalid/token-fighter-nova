@@ -9,9 +9,6 @@ const CROSS_SECONDS: f64 = 1.0
 const TOSS_SECONDS: f64 = 0.5
 /// The door lies on her until then.
 pub const DOOR_UP: f64 = 2.5
-/// Where the lights go out and come back on when an app gets rejected.
-pub const DARK_AT: f64 = 0.1
-pub const LIGHT_AT: f64 = 3.5
 const FLURRY_START: f64 = 0.45
 const FLURRY_STEP: f64 = 0.16
 const CHASE_DISTANCE: i64 = 190
@@ -24,7 +21,7 @@ pub struct Moment { pub act: engine.Act, pub since: f64 }
 priv fn timing(act: engine.Act) -> (f64, f64) {
     if act.is_invoice { return (2.2, 0.9) }
     match act.stunt {
-        .Rejected => (4.6, 1.7)
+        .Rejected => (3.2, 1.7)
         .RunawayButton => (3.3, 1.9)
         .LockedCheckout => (3.1, 1.8)
         .NetThirty => (2.5, 1.0)
@@ -146,14 +143,12 @@ priv fn Scene.builder_stance(s: Scene, m: Moment) -> Stance {
     let side = m.act.side
     let idle = staying(side, .Idle, m.since)
     if m.act.is_invoice { return idle }
-    let since_point = m.since - act_point(m.act)
     match m.act.stunt {
         .RunawayButton => chase_stance(side, m.since)
         .LockedCheckout => door_stance(side, m.since)
         .MinimumOrder => s.flurry_stance(side, m.since)
         .MovedStore => swap_stance(side, true, m.since)
         .Import => if m.since < 0.9 { idle } else { staying(side, .Hurt, std.f64.fract(m.since * 2.0) * 0.3) }
-        .Rejected => if since_point < 0.0 { idle } else { staying(side, .Flat, since_point) }
         _ => idle
     }
 }
@@ -199,7 +194,7 @@ pub fn Scene.fallen_stance(s: Scene, side: u64, clock: f64) -> Option<Stance> {
     if clock < start { return .None }
     let since = clock - start
     let x = glide(s.standing_stance(side, start).x, FIGHTER_X[side], 0.0, TOSS_SECONDS, since)
-    .Some(Stance { action: if s.is_rejected(side) { .Flat } else { .Down }, clock: since, x, facing: facing_of(side) })
+    .Some(Stance { action: .Down, clock: since, x, facing: facing_of(side) })
 }
 
 /// A sound that belongs to nobody.
@@ -210,7 +205,7 @@ pub fn act_cues(act: engine.Act, fighter: u64, foe: u64) -> Vec<Cue> {
     let point = act_point(act)
     if act.is_invoice { return [say(0.1, .Deal), say(point, .Bam), say(point + 0.2, .Lock)] }
     match act.stunt {
-        .Rejected => [say(DARK_AT, .LightsOut), say(point - 0.55, .Whistle), say(point, .Kaboom), say(point + 0.02, .Stamp), say(point + 0.9, .Lose), Cue { at: point + 0.3, sound: .Knockout, fighter }]
+        .Rejected => [say(0.2, .Deal), say(0.8, .Think), say(point, .Denied)]
         .RunawayButton => [say(0.45, .Boing), Cue { at: 0.75, sound: .Run, fighter }, Cue { at: point - 0.12, sound: .BigSwing, fighter }, say(point + 0.2, .Denied), Cue { at: 2.4, sound: .Run, fighter }]
         .LockedCheckout => [say(0.35, .Block), say(0.6, .Denied), say(1.0, .Denied), say(point, .Bam), say(point + 0.02, .Stamp), say(DOOR_UP, .Boing)]
         .NetThirty => [say(0.2, .Deal), say(point, .Stamp), say(point + 0.5, .Clock), say(point + 0.9, .Clock)]

@@ -2,7 +2,7 @@
 
 A browser fighting game where more tokens win. It never calls an AI model.
 Phase 2 is built: 14 fighters with their own attacks, sounds and skills, random prompts, the
-computer on Easy, Medium and Hard, two players on one keyboard, AI vs AI, training, XP and unlocks.
+computer on Easy, Medium and Hard, two players on one keyboard, AI vs AI, training and XP. All fighters are open from the start.
 
 A fan-made parody. Not affiliated with, or approved by, any AI company.
 
@@ -40,7 +40,7 @@ Esc goes back to the title. Taps and clicks work too, except with two players.
 ## The fighter who never wins
 
 Shelly is a friendly parody of eager AI agents that build online stores. She says yes to everything, starts at once,
-and her plans go a little wrong. She has the least health and the lowest index, she is open from level 1, and she cannot win, also
+and her plans go a little wrong. She has the least health and the lowest index, and she cannot win, also
 when a person plays her:
 
 - A hit of hers that should knock the other fighter out leaves it at the smallest health. The win is saved as a
@@ -50,7 +50,7 @@ when a person plays her:
 - Her skill, Live Edit, swings the tote back into her own face for half of each hit that lands.
 
 Only she gets the prompts in `engine/data/builder-cards.json`, and she gets no others. Most of them are stunts,
-which happen before the attacks and take the place of her hit: a payment app that is turned down and ends her match at any
+which happen before the attacks and take the place of her hit: a payment app that is sent back and ends her match at any
 health, a button that runs away, damage on Net 30 terms. The others are ordinary prompts with a small surprise at the end:
 abandoned carts, quote requests, a stock count that almost agrees.
 Her rules are in `engine/builder.blood`, and `engine/builder_tests.blood` proves over many seeds that she never

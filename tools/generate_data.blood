@@ -10,7 +10,6 @@ pub struct FighterRow {
     index: f64
     kiloTokens: f64
     price: f64
-    unlock: u64
     house: str
     title: str
     skill: str
@@ -125,7 +124,7 @@ pub fn fighters_source(rows: Vec<FighterRow>) -> str {
         out.push("        ${pattern(i, rows.len())} => Fighter { name: $name, hp: ${decimal(row.hp)}, context: ${decimal(row.contextK)}, ")
         out.push("index: ${decimal(row.index)}, ")
         out.push("kilo_tokens: ${decimal(row.kiloTokens)}, ")
-        out.push("price: ${decimal(row.price)}, unlock: ${row.unlock}, skill: .${row.skill} }\n")
+        out.push("price: ${decimal(row.price)}, skill: .${row.skill} }\n")
     }
     out.push("    }\n}\n\npub fn persona(id: u64) -> Persona {\n    match id {\n")
     for i in 0..rows.len() {

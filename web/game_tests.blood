@@ -1,7 +1,6 @@
 namespace web
 
 const FRAME: f64 = 0.05
-const ALL_UNLOCKED: u64 = 4500
 /// All keys of a side that make a pick. The last place of the queue is empty at first.
 const PICKS_LEFT: [u8; 7] = b"12345QW"
 const PICKS_RIGHT: [u8; 7] = b"7890-UI"
@@ -259,30 +258,16 @@ test "a match for two players gives no XP" {
     assert g.xp == 0
 }
 
-test "a locked fighter cannot be chosen, and can after enough XP" {
-    let new_player = Game.new(1, 0, 0)
-    open_mode(mut new_player, 0)
-    for _ in 0..3 { new_player.press(KEY_RIGHT) }
-    assert !new_player.is_open(3)
-    new_player.press(KEY_ENTER)
-    assert new_player.screen == .Select && new_player.cursor == 3
-    let expert = Game.new(1, 0, ALL_UNLOCKED)
-    open_mode(mut expert, 0)
-    expert.press(KEY_UP)
-    expert.press(KEY_RIGHT)
-    expert.press(KEY_ENTER)
-    assert expert.screen == .Deal && expert.fighters[0] == 11
-}
-
-test "the match that reaches level 2 shows its new fighter" {
-    let g = Game.new(1, 0, 90)
-    open_mode(mut g, 1)
-    g.press(KEY_ENTER)
-    while g.screen != .Ending {
-        g.press(key('W'))
-        g.advance(FRAME)
+test "every fighter can be chosen from the first match on, whatever the XP is" {
+    for xp in [0u64, 90, 4500] {
+        for id in 0..engine.FIGHTER_COUNT {
+            let g = Game.new(1, 0, xp)
+            open_mode(mut g, 0)
+            for _ in 0..id { g.press(KEY_RIGHT) }
+            g.press(KEY_ENTER)
+            assert g.screen == .Deal && g.fighters[0] == id
+        }
     }
-    assert g.new_fighter() == .Some(3)
 }
 
 test "a skill that turns on gets its own moment, once" {

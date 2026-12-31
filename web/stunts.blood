@@ -1,8 +1,7 @@
-/// The pictures of the stunts: what falls, runs, floats and gets stamped while the builder works.
+/// The pictures of the stunts: what falls, runs and floats while the builder works.
 namespace web
 
 const PROP_SCALE: i64 = 2
-const STAMP_SCALE: i64 = 4
 const PAPER_WHITE: u32 = 0xfdfaf0
 const CARTON_COLOR: u32 = 0xc58a55
 const VOID: u32 = 0x15121f
@@ -95,7 +94,6 @@ pub fn act_shake(m: Moment) -> (f64, f64) {
     let since = m.since - act_point(m.act)
     if m.act.is_invoice { return (20.0, since) }
     match m.act.stunt {
-        .Rejected => (99.0, since)
         .LockedCheckout => (40.0, since)
         .Import => (20.0, since)
         .MovedStore => (20.0, since)
@@ -269,6 +267,13 @@ priv fn draw_approval(mut c: Canvas, side: u64, since: f64) {
     }
 }
 
+/// Her app waits for an answer, and she waits next to it.
+priv fn draw_review(mut c: Canvas, side: u64, since: f64, since_point: f64) {
+    let y = 296 - above(260.0, 0.1, 0.45, since)
+    draw_sheet(mut c, WIDTH / 2, y, "PAYMENTS APP", if since_point < 0.0 { "In review..." } else { "Sent back" }, NIGHT)
+    if since > 0.5 && since_point < 0.0 { draw_bubble(mut c, FIGHTER_X[side], BUBBLE_BOTTOM + 34, "Approved, right?") }
+}
+
 /// What is behind the fighters.
 pub fn draw_act_behind(mut c: Canvas, m: Moment) {
     if m.act.is_invoice { return }
@@ -309,6 +314,7 @@ pub fn draw_act_in_front(mut c: Canvas, scene: Scene, m: Moment, round: u64) {
         }
         .QuoteForm => draw_quote(mut c, scene, act, scene.report.strikes[act.side].raw, m.since)
         .Approval => draw_approval(mut c, act.side, m.since)
+        .Rejected => draw_review(mut c, act.side, m.since, since_point)
         _ => {}
     }
 }
@@ -339,72 +345,4 @@ pub fn draw_toast(mut c: Canvas, scene: Scene, clock: f64) {
     let box = Region { x: (WIDTH - width) / 2, y: 484, width, height: 34 }
     c.panel(box, 0xffe1d8, 0xffb3a3, INK)
     c.text_center(.Body, WIDTH / 2, box.y + 3, text, INK)
-}
-
-/// The lights are out from 0 to 1.
-priv fn darkness_at(since: f64) -> f64 { std.f64.smoothstep(DARK_AT, DARK_AT + 0.35, since) * (1.0 - std.f64.smoothstep(LIGHT_AT, LIGHT_AT + 0.6, since)) }
-
-/// One lamp from above, on her.
-priv fn draw_spotlight(mut c: Canvas, x: i64, strength: f64) {
-    let opacity = amount(strength * 0.24)
-    for y in 0..FLOOR_Y {
-        let half = 34 + y * 104 / FLOOR_Y
-        c.shade(x - half, y, half * 2, 1, 0xfff1c9, opacity)
-    }
-    c.ellipse(x, FLOOR_Y, 138, 20, 0xfff1c9, amount(strength * 0.5))
-}
-
-/// Dust that rolls away on both sides of the stamp.
-priv fn draw_dust(mut c: Canvas, x: i64, since: f64) {
-    if since < 0.0 || since > 0.7 { return }
-    for i in 0u64..40 {
-        let side: i64 = if i % 2 == 0 { 1 } else { -1 }
-        let way = 180.0 + std.f64.sqrt(since) * (90.0 + scatter(i) * 210.0)
-        let size = 6 + (scatter(i + 50) * 14.0).to_i64()
-        let y = FLOOR_Y + 4 - (scatter(i + 90) * 46.0 * std.f64.sqrt(since)).to_i64()
-        c.shade(x + way.to_i64() * side, y - size, size, size, 0xe9dcc4, amount(1.0 - since / 0.7))
-    }
-}
-
-/// The largest joke: the lights go out, a stamp as large as a house comes down, and the app is REJECTED.
-/// It covers the whole screen, also the lanes.
-pub fn Game.draw_rejection(g: Game, mut c: Canvas, scene: Scene, side: u64, clock: f64) {
-    let .Some(since_point) = scene.since_stunt(side, .Rejected, clock) else { return }
-    let since = since_point + 1.7
-    if since < 0.0 { return }
-    let x = FIGHTER_X[side]
-    let dark = darkness_at(since)
-    if dark > 0.0 {
-        if dark > 0.4 { c.hide_text(.None) }
-        c.shade(0, 0, WIDTH, HEIGHT, 0x07050d, amount(dark * 0.93))
-        draw_spotlight(mut c, x, dark)
-    }
-    let shake: (i64, i64) = if g.is_calm { (0, 0) } else { shake_offset(99.0, since_point) }
-    c.shift(shake.0, shake.1)
-    // The shadow says where not to stand. She does not look up.
-    if since_point < 0.0 { c.ellipse(x, FLOOR_Y + 2, 40 + (progress(0.4, 1.7, since) * 160.0).to_i64(), 5 + (progress(0.4, 1.7, since) * 13.0).to_i64(), 0x07050d, amount(0.3 + progress(0.4, 1.7, since) * 0.5)) }
-    let stance = scene.stance(side, clock)
-    Sprite { action: stance.action, clock: if stance.action == .Idle { g.time } else { stance.clock }, x: stance.x, facing: stance.facing, ..g.sprite(side) }.draw(mut c)
-    let lift = progress(0.8, 1.35, since_point)
-    let height = if since_point < 0.0 { above(560.0, 1.25, 1.7, since) } else { (lift * lift * 600.0).to_i64() }
-    // Her words stop before the stamp gets to them, because words are always in front of it.
-    if since_point < 0.0 && since > 0.5 && height > 270 { draw_bubble(mut c, x, BUBBLE_BOTTOM + 34, "Approved, right?") }
-    if since > 1.2 && height < 560 {
-        Prop { part: STAMP[0], x, y: FLOOR_Y + 8 - height, anchor: STAMP[0][2] / 2, facing: 1, scale: STAMP_SCALE, opacity: FULL }.draw(mut c)
-    }
-    draw_dust(mut c, x, since_point)
-    c.shift(0, 0)
-    if since_point >= 0.0 && since_point < 0.07 && !g.is_calm { c.shade(0, 0, WIDTH, HEIGHT, WHITE, 190) }
-    if since_point >= 1.0 { draw_imprint(mut c, since_point - 1.0) }
-}
-
-/// The word itself, slapped onto the picture.
-priv fn draw_imprint(mut c: Canvas, since: f64) {
-    let scale: i64 = if since < 0.05 { 5 } else if since < 0.1 { 4 } else { 3 }
-    let part = REJECTED[0]
-    let width = part[2] * scale
-    let height = part[3] * scale
-    let box = Region { x: (WIDTH - width) / 2, y: 236 - height / 2, width, height }
-    c.hide_text(.Some(box))
-    c.picture(part, box.x, box.y, Look.plain(scale))
 }

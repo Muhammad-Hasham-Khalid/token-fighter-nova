@@ -11,7 +11,7 @@ Run it after a change here, and tools/bake_art.py after it: uv run tools/draw_pr
 import math
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 PROPS = ROOT / "art/effects/builder"
@@ -59,54 +59,6 @@ def save_sheet(folder, name, frames):
         sheet.paste(picture, (index * picture.width, 0))
     folder.mkdir(parents=True, exist_ok=True)
     sheet.save(folder / f"{name}.png", optimize=True)
-
-
-def stamp():
-    """The giant rubber stamp that falls from the sky."""
-    picture = blank(104, 96)
-    draw = ImageDraw.Draw(picture)
-    wood, wood_light, wood_dark = "#a85a36", "#d98d58", "#6e3426"
-    draw.ellipse((34, 0, 70, 32), wood_dark)
-    draw.ellipse((34, 0, 67, 30), wood)
-    draw.ellipse((40, 4, 52, 13), wood_light)
-    draw.polygon([(45, 28), (59, 28), (63, 58), (41, 58)], wood)
-    draw.polygon([(54, 28), (59, 28), (63, 58), (56, 58)], wood_dark)
-    draw.line((46, 30, 44, 56), wood_light, 2)
-    draw.rectangle((38, 54, 66, 60), "#ffd24a")
-    draw.rectangle((38, 58, 66, 60), "#c98f1c")
-    draw.polygon([(10, 60), (94, 60), (102, 82), (2, 82)], wood)
-    draw.polygon([(80, 60), (94, 60), (102, 82), (86, 82)], wood_dark)
-    draw.line((12, 62, 78, 62), wood_light, 2)
-    draw.rectangle((2, 82, 101, 88), "#3a2a3c")
-    draw.rectangle((4, 89, 99, 95), "#d8343c")
-    draw.rectangle((4, 93, 99, 95), "#8c1f2c")
-    for x in range(8, 98, 7):
-        draw.rectangle((x, 90, x + 2, 95), "#8c1f2c")
-    return picture
-
-
-def imprint():
-    """What the stamp leaves: red ink with holes in it."""
-    font = ImageFont.truetype(ROOT / "art/fonts/Bangers-Regular.ttf", 118)
-    text = "REJECTED"
-    left, top, right, bottom = font.getbbox(text)
-    mask = Image.new("L", (right - left + 60, bottom - top + 52))
-    draw = ImageDraw.Draw(mask)
-    draw.rounded_rectangle((3, 3, mask.width - 4, mask.height - 4), 14, outline=255, width=9)
-    draw.text((30 - left, 26 - top), text, font=font, fill=255)
-    seed = 7
-    for _ in range(900):
-        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
-        x, y = (seed >> 8) % mask.width, (seed >> 4) % mask.height
-        size = 1 + seed % 3
-        draw.rectangle((x, y, x + size, y + size // 2), fill=0)
-    small = mask.resize((mask.width // 2, mask.height // 2), Image.LANCZOS).rotate(7, Image.BICUBIC, expand=True)
-    picture = blank(*small.size)
-    ink, dark = (226, 45, 56, 255), (120, 16, 34, 255)
-    solid = small.point(lambda value: 255 if value > 110 else 0)
-    picture.paste(dark, (2, 2), solid)
-    picture.paste(ink, (0, 0), solid)
-    return [picture]
 
 
 def lettered(picture, facing, x, y, text, color):
@@ -203,7 +155,7 @@ def envelope():
 
 def main():
     for name, frames in {
-        "stamp": [stamp()], "rejected": imprint(), "button": runaway_button(1) + runaway_button(-1), "door": checkout_door(1) + checkout_door(-1),
+        "button": runaway_button(1) + runaway_button(-1), "door": checkout_door(1) + checkout_door(-1),
         "carton": carton(), "envelope": envelope(),
     }.items():
         save_sheet(PROPS, name, frames)

@@ -150,11 +150,6 @@ pub fn Game.ambience(g: Game) -> u32 {
 /// True once after the player asked for the full screen, which only the browser can give.
 pub fn Game.take_full_screen_request(mut g: Game) -> bool { std.mem.replace(mut g.has_asked_for_full_screen, false) }
 
-pub fn Game.is_unlocked(g: Game, id: u64) -> bool { engine.is_unlocked(id, g.xp) }
-
-/// A match nobody plays shows all fighters, so it also shows what there is to unlock.
-pub fn Game.is_open(g: Game, id: u64) -> bool { g.mode == .Watch || g.is_unlocked(id) }
-
 pub fn Game.is_computer(g: Game, side: u64) -> bool {
     match g.mode {
         .TwoPlayers => false
@@ -299,14 +294,6 @@ priv fn Game.finish_match(mut g: Game) {
     g.open(.Ending)
 }
 
-/// The fighter that the last match unlocked, if it did.
-pub fn Game.new_fighter(g: Game) -> Option<u64> {
-    for id in 0..engine.FIGHTER_COUNT {
-        if g.is_unlocked(id) && !engine.is_unlocked(id, g.xp - g.gained_xp) { return .Some(id) }
-    }
-    .None
-}
-
 /// Keeps the first valid pick of a side. The sound is the same for each pick, so it gives nothing away.
 priv fn Game.lock(mut g: Game, side: u64, pick: engine.Pick) {
     if g.screen != .Pick || g.picks[side].is_some() { return }
@@ -398,9 +385,8 @@ priv fn Game.press_select(mut g: Game, key: u32) {
     if g.cursor != before { g.play(.Cursor) }
 }
 
-/// The computer takes one of the other fighters, also a locked one, so a player meets them early.
+/// The computer takes one of the other fighters.
 priv fn Game.choose_fighter(mut g: Game, id: u64) {
-    if !g.is_open(id) { return g.play(.Denied) }
     g.play(.Confirm)
     g.fighters[g.chooser] = id
     if g.is_versus_computer() {
