@@ -11,12 +11,12 @@ test "a harder computer gives more XP, and a loss still gives some" {
     assert match_xp(.Playing, .Hard) == 0
 }
 
-test "a player starts with three fighters and has all twelve at level 10" {
+test "a player starts with four fighters and has all thirteen at level 10" {
     let unlocked: [u64; 2] = [0, 0]
     for id in 0..FIGHTER_COUNT {
         if is_unlocked(id, 0) { unlocked[0] += 1 }
         if is_unlocked(id, xp_for_level(10)) { unlocked[1] += 1 }
     }
-    assert unlocked[0] == 3 && unlocked[1] == FIGHTER_COUNT
+    assert unlocked[0] == 4 && unlocked[1] == FIGHTER_COUNT
     assert !is_unlocked(FIGHTER_COUNT, 999999)
 }

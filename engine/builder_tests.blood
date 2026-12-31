@@ -1,0 +1,281 @@
+namespace engine
+
+const LEVELS: [Level; 3] = [.Easy, .Medium, .Hard]
+/// Much thinking and a long answer: the strongest prompts that a person could type.
+const STRONG_WORDS: [str; 4] = [
+    "Write a 12,000-word novel about a checkout", "Prove the Riemann hypothesis in full detail",
+    "Is 104729 prime? yes or no", "Write a full chess engine in Python with tests",
+]
+
+priv fn builder() -> u64 {
+    for id in 0..FIGHTER_COUNT { if never_wins(id) { return id } }
+    FIGHTER_COUNT
+}
+
+/// Both sides with the builder in `seat`, against `foe`.
+priv fn seats(seat: u64, foe: u64) -> [u64; 2] { if seat == 0 { [builder(), foe] } else { [foe, builder()] } }
+
+/// The number of the own prompt of the builder with this stunt.
+priv fn prompt_of(stunt: Stunt) -> Prompt {
+    for index in 0..OWN_TEMPLATE_COUNT { if own_stunt(index) == stunt { return Prompt { template: TEMPLATE_COUNT + index, variant: 0, thing: 0 } } }
+    Prompt { template: 0, variant: 0, thing: 0 }
+}
+
+/// A match in which the builder on side 0 has this prompt in the lowest place and energy for all.
+priv fn ready(stunt: Stunt) -> Match {
+    let m = Match.new(1, [builder(), 1])
+    m.sides[0].queue[0] = prompt_of(stunt)
+    for side in 0..2 { m.sides[side].energy = MAX_ENERGY }
+    m
+}
+
+/// A knockout or the last round. Fails when the builder got anything out of it.
+priv fn check_loss(m: Match, seat: u64) {
+    assert m.outcome == .Won(1 - seat)
+    assert m.sides[1 - seat].hp > 0.0
+}
+
+test "she never wins against any fighter, at any level of either side, from both seats" {
+    let matches: u64 = 0
+    for foe in 0..FIGHTER_COUNT {
+        if foe == builder() { continue }
+        for hers in LEVELS { for theirs in LEVELS { for seat in 0u64..2 { for round in 0u64..3 {
+            let seed = matches * 7919 + round
+            let m = Match.new(seed, seats(seat, foe))
+            let levels: [Level; 2] = if seat == 0 { [hers, theirs] } else { [theirs, hers] }
+            let seen: [History; 2] = [History.new(), History.new()]
+            while m.outcome == .Playing {
+                let picks: [Pick; 2] = [computer_pick(m, 0, levels[0], seen[1]), computer_pick(m, 1, levels[1], seen[0])]
+                let report = m.resolve(picks)
+                for side in 0..2 { seen[side].record(report.strikes[side].kind) }
+                assert m.sides[1 - seat].hp > 0.0
+            }
+            check_loss(m, seat)
+            matches += 1
+        } } } }
+    }
+    assert matches == (FIGHTER_COUNT - 1) * 54
+}
+
+test "she never wins with typed prompts either, also when her opponent does nothing at all" {
+    for seed in 0u64..240 {
+        let seat = seed % 2
+        let m = Match.new(seed, seats(seat, seed % (FIGHTER_COUNT - 1)))
+        let level = LEVELS[seed % 3]
+        while m.outcome == .Playing {
+            m.write(seat, judge(STRONG_WORDS[m.round % 4]))
+            let picks: [Pick; 2] = [.Nothing, .Nothing]
+            // Her dream: always full of energy, and a target that stands still.
+            m.sides[seat].energy = MAX_ENERGY
+            picks[seat] = if m.sides[seat].can_pick(.Think(m.sides[seat].queued - 1)) && seed % 4 == 0 { .Think(m.sides[seat].queued - 1) } else { computer_pick(m, seat, level, History.new()) }
+            let _ = m.resolve(picks)
+        }
+        check_loss(m, seat)
+    }
+}
+
+test "no pick can win for her, with any luck, when one more hit would do it" (seed: u64) {
+    for seat in 0u64..2 {
+        for number in 0u64..200 {
+            let m = Match.new(seed + number, seats(seat, number % (FIGHTER_COUNT - 1)))
+            m.write(seat, judge(STRONG_WORDS[number % 4]))
+            m.sides[1 - seat].hp = 0.4
+            for side in 0..2 { m.sides[side].energy = MAX_ENERGY }
+            let rng = std.rand.seeded(seed + number)
+            while m.outcome == .Playing {
+                let picks: [Pick; 2] = [action_pick(rng.below(ACTION_COUNT)), action_pick(rng.below(ACTION_COUNT))]
+                let _ = m.resolve(picks)
+            }
+            check_loss(m, seat)
+        }
+    }
+}
+
+test "a hit that would win is saved as a draft: her opponent stays and she goes down" {
+    for seed in 0u64..40 {
+        for seat in 0u64..2 {
+            let m = Match.new(seed, seats(seat, seed % 12))
+            m.write(seat, judge(STRONG_WORDS[0]))
+            m.sides[1 - seat].hp = 3.0
+            m.sides[seat].energy = MAX_ENERGY
+            let picks: [Pick; 2] = [.Nothing, .Nothing]
+            picks[seat] = .Slot(QUEUE_SIZE - 1)
+            let report = m.resolve(picks)
+            assert report.is_draft[seat] && !report.is_draft[1 - seat] && !report.is_cut_short
+            assert m.sides[1 - seat].hp == DRAFT_HP && m.sides[seat].hp == 0.0 && m.outcome == .Won(1 - seat)
+        }
+    }
+}
+
+test "at the round limit her opponent wins, whatever the health is" {
+    for seat in 0u64..2 {
+        let m = Match.new(1, seats(seat, 1))
+        m.round = LAST_ROUND
+        m.sides[1 - seat].hp = 1.0
+        let _ = m.resolve([.Guard, .Guard])
+        check_loss(m, seat)
+        assert m.sides[seat].hp > 1.0
+    }
+}
+
+test "two builders both lose, at every level and at the round limit" {
+    let id = builder()
+    for seed in 0u64..90 {
+        let m = Match.new(seed, [id, id])
+        while m.outcome == .Playing {
+            if seed % 2 == 0 { for side in 0u64..2 { m.write(side, judge(STRONG_WORDS[m.round % 4])) } }
+            let _ = m.resolve([computer_pick(m, 0, LEVELS[seed % 3], History.new()), computer_pick(m, 1, LEVELS[seed / 3 % 3], History.new())])
+        }
+        assert m.outcome == .Draw
+        assert m.sides[0].hp == 0.0 && m.sides[1].hp == 0.0 || m.round == LAST_ROUND
+    }
+    let quiet = Match.new(1, [id, id])
+    quiet.round = LAST_ROUND
+    quiet.sides[0].hp = 5.0
+    let _ = quiet.resolve([.Guard, .Guard])
+    assert quiet.outcome == .Draw
+}
+
+test "the same seed gives the same match with her in it" {
+    for seed in 0u64..12 {
+        let logs: Vec<str> = []
+        for _ in 0..2 {
+            let m = Match.new(seed, seats(seed % 2, seed % 12))
+            let log = ""
+            while m.outcome == .Playing {
+                let report = m.resolve([computer_pick(m, 0, .Medium, History.new()), computer_pick(m, 1, .Medium, History.new())])
+                log.push("${report.strikes[0].prompt} ${report.strikes[1].prompt} ${m.sides[0].hp} ${m.sides[1].hp} ${m.sides[0].energy};")
+            }
+            logs.push(move log)
+        }
+        assert logs[0] == logs[1]
+    }
+}
+
+test "her prompts reach nobody else, and she gets no others" {
+    for seed in 0u64..30 {
+        for id in 0..FIGHTER_COUNT {
+            for number in 0u64..60 { assert prompt_at(deck_of(id), seed, id % 2, number).is_own() == never_wins(id) }
+        }
+    }
+}
+
+test "she has the least health and the lowest index of all, and everyone can play her from the start" {
+    let she = fighter(builder())
+    assert she.unlock == 1
+    for id in 0..FIGHTER_COUNT { if !never_wins(id) { assert fighter(id).hp > she.hp && fighter(id).index > she.index } }
+}
+
+test "the payment app is cheap, and knocks her out at any health, whatever her opponent does" {
+    for foe_pick in [Pick.Nothing, Pick.Guard, Pick.Slot(0)] {
+        for health in [1.0f64, 20.0, fighter(builder()).hp] {
+            let m = ready(.Rejected)
+            m.sides[0].hp = health
+            assert m.sides[0].cost_of(0, false) <= 2
+            let report = m.resolve([.Slot(0), foe_pick])
+            assert m.sides[0].hp == 0.0 && m.outcome == .Won(1) && report.is_cut_short && !report.is_draft[0]
+            assert m.sides[1].hp == fighter(1).hp && report.acts[0].stunt == .Rejected
+        }
+    }
+}
+
+test "the computer keeps the payment app for the end" {
+    for level in LEVELS {
+        for seed in 0u64..60 {
+            let m = ready(.Rejected)
+            m.seed = seed
+            assert computer_pick(m, 0, level, History.new()).slot() != .Some(0)
+        }
+    }
+}
+
+test "the prompts that only look like work do nothing to her opponent" {
+    for stunt in [Stunt.RunawayButton, Stunt.UnsentEmail, Stunt.Approval, Stunt.DeletedStore, Stunt.PriceLeak, Stunt.Import, Stunt.LockedCheckout, Stunt.MovedStore] {
+        let m = ready(stunt)
+        let _ = m.resolve([.Slot(0), .Nothing])
+        assert m.sides[1].hp == fighter(1).hp
+        let does_hurt_her = stunt == .LockedCheckout || stunt == .MovedStore
+        assert (m.sides[0].hp < fighter(builder()).hp) == does_hurt_her
+        assert m.sides[0].has_no_store == (stunt == .DeletedStore)
+    }
+}
+
+test "a deleted store comes back after one round" {
+    let m = ready(.DeletedStore)
+    let _ = m.resolve([.Slot(0), .Nothing])
+    assert m.sides[0].has_no_store
+    let _ = m.resolve([.Guard, .Guard])
+    assert !m.sides[0].has_no_store
+}
+
+test "Net 30 pays in full, 30 rounds later and once" {
+    let m = ready(.NetThirty)
+    let sent = m.resolve([.Slot(0), .Nothing]).strikes[0].raw
+    assert sent > 5.0
+    let full = fighter(1).hp
+    for _ in 0..INVOICE_ROUNDS - 1 {
+        let _ = m.resolve([.Guard, .Guard])
+        assert m.sides[1].hp == full
+    }
+    let report = m.resolve([.Guard, .Guard])
+    assert report.act_count == 1 && report.acts[0].is_invoice && m.sides[1].hp == full - sent
+    let after = m.sides[1].hp
+    let _ = m.resolve([.Guard, .Guard])
+    assert m.sides[1].hp == after
+}
+
+test "an invoice that would win is only a draft too" {
+    let m = ready(.NetThirty)
+    let _ = m.resolve([.Slot(0), .Nothing])
+    m.round += INVOICE_ROUNDS - 1
+    m.sides[1].hp = 0.5
+    let report = m.resolve([.Guard, .Slot(0)])
+    assert report.is_cut_short && report.is_draft[0] && m.outcome == .Won(1) && m.sides[1].hp == DRAFT_HP
+}
+
+test "a price leak makes the next prompt of her opponent cheaper, and only that one" {
+    let m = ready(.PriceLeak)
+    let full = m.sides[1].cost_of(2, true)
+    let _ = m.resolve([.Slot(0), .Nothing])
+    assert m.sides[1].discount == LEAK_DISCOUNT && m.sides[1].cost_of(2, true) == std.num.max(full, LEAK_DISCOUNT + 1) - LEAK_DISCOUNT
+    for slot in 0..m.sides[1].queued { assert m.sides[1].cost_of(slot, false) >= 1 }
+    let _ = m.resolve([.Guard, .Slot(0)])
+    assert m.sides[1].discount == 0
+}
+
+test "after the import she loses one turn, without the energy of a rest" {
+    let m = ready(.Import)
+    let _ = m.resolve([.Slot(0), .Nothing])
+    assert m.sides[0].is_buried && m.sides[0].can_pick(.Nothing) && !m.sides[0].can_pick(.Guard) && !m.can_write(0)
+    m.sides[0].energy = 5
+    let report = m.resolve([.Slot(1), .Guard])
+    assert report.strikes[0].kind == .Nothing && report.strikes[0].is_buried
+    assert m.sides[0].energy == 5 + ROUND_ENERGY && !m.sides[0].is_buried
+}
+
+test "500 units and a quote form hardly hurt, and stacked discounts heal" {
+    for stunt in [Stunt.MinimumOrder, Stunt.QuoteForm] {
+        let m = ready(stunt)
+        let report = m.resolve([.Slot(0), .Nothing])
+        let lost = fighter(1).hp - m.sides[1].hp
+        assert lost > 0.0 && lost < 2.0 && lost < report.strikes[0].raw * 0.06
+    }
+    let m = ready(.StackedDiscounts)
+    m.sides[1].hp = 50.0
+    let _ = m.resolve([.Slot(0), .Nothing])
+    assert m.sides[1].hp > 55.0
+    let healthy = ready(.StackedDiscounts)
+    let _ = healthy.resolve([.Slot(0), .Nothing])
+    assert healthy.sides[1].hp == fighter(1).hp
+}
+
+test "Live Edit gives her half of each hit that lands, and nothing before it is on" {
+    for is_low in [false, true] {
+        let m = ready(.Plain)
+        let before = if is_low { fighter(builder()).hp * 0.4 } else { fighter(builder()).hp }
+        m.sides[0].hp = before
+        let strike = m.resolve([.Slot(0), .Nothing]).strikes[0]
+        assert strike.damage > 0.0
+        assert m.sides[0].hp == before - (if is_low { strike.damage * LIVE_EDIT_SHARE } else { 0.0 })
+    }
+}

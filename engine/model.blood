@@ -5,8 +5,19 @@ namespace engine
 @derive(Copy, Eq, Show)
 pub enum Skill {
     FiveSevenFive, Eclipse, OpenSource, SolidGround, SmallButMighty, SolarFlare
-    Volta, LongDecode, LongHaul, Masterwork, PersistentMode, EpicSaga
+    Volta, LongDecode, LongHaul, Masterwork, PersistentMode, EpicSaga, LiveEdit
 }
+
+/// What goes wrong when the builder answers one of her own prompts. The rules are in builder.blood.
+/// None is any other prompt, and Plain is one of hers that just hits.
+@derive(Copy, Eq, Show)
+pub enum Stunt {
+    None, Plain, Rejected, RunawayButton, LockedCheckout, NetThirty, PriceLeak, Import, MinimumOrder, UnsentEmail
+    DeletedStore, StackedDiscounts, MovedStore, QuoteForm, Approval
+}
+
+/// True when a stunt takes the place of the hit.
+pub fn Stunt.replaces_hit(s: Stunt) -> bool { s != .None && s != .Plain }
 
 @derive(Copy)
 pub struct Fighter {
@@ -118,6 +129,14 @@ const HARD_TOKENS: f64 = 3000.0
 pub fn Judged.prompt(judged: Judged) -> Prompt { Prompt { template: WRITTEN, variant: judged.answer_step, thing: judged.thinking_step } }
 
 pub fn Prompt.is_written(p: Prompt) -> bool { p.template == WRITTEN }
+
+/// Whether the prompt is one that only the builder gets.
+pub fn Prompt.is_own(p: Prompt) -> bool { !p.is_written() && p.template >= TEMPLATE_COUNT }
+
+pub fn Prompt.stunt(p: Prompt) -> Stunt { if p.is_own() { own_stunt(p.template - TEMPLATE_COUNT) } else { .None } }
+
+/// How the screen says what became of a prompt of the builder.
+pub fn Prompt.result(p: Prompt) -> str { if p.is_own() { own_result(p.template - TEMPLATE_COUNT).to_owned() } else { "" } }
 
 priv fn Prompt.written_card(p: Prompt) -> Card {
     let answer = step_tokens(p.variant)

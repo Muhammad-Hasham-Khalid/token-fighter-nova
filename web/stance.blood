@@ -2,7 +2,7 @@
 /// sprites came with: run in, first move, finisher, run back.
 namespace web
 
-const HURT_SECONDS: f64 = 0.45
+pub const HURT_SECONDS: f64 = 0.45
 const PUSH_BACK: f64 = 30.0
 const ARRIVE_EARLY: f64 = 0.16
 const RETURN_AFTER: f64 = 0.62
@@ -48,7 +48,7 @@ priv fn Scene.last_x(s: Scene, side: u64) -> i64 {
     s.target_x(side) - facing_of(side) * s.distance(side, s.last_move(side))
 }
 
-priv fn glide(from: i64, to: i64, start: f64, end: f64, clock: f64) -> i64 {
+pub fn glide(from: i64, to: i64, start: f64, end: f64, clock: f64) -> i64 {
     std.f64.round(std.f64.lerp(from.to_f64(), to.to_f64(), std.f64.smoothstep(start, end, clock))).to_i64()
 }
 
@@ -56,7 +56,7 @@ priv fn glide(from: i64, to: i64, start: f64, end: f64, clock: f64) -> i64 {
 priv fn Scene.hurt_stance(s: Scene, side: u64, clock: f64) -> Option<Stance> {
     let since = clock - IMPACT_AT
     if s.report.strikes[1 - side].damage <= 0.0 || since < 0.0 { return .None }
-    let is_down = s.hp_after[side] <= 0.0
+    let is_down = s.hp_after[side] <= 0.0 && s.falls_at(side).is_none()
     if !is_down && since >= HURT_SECONDS { return .None }
     let from = if s.is_clash() { if s.goes_through(side) { s.last_x(side) } else { s.first_x(side) } } else { FIGHTER_X[side] }
     let push = PUSH_BACK * std.f64.max(0.0, 1.0 - since / HURT_SECONDS) * std.f64.min(since / 0.06, 1.0)
@@ -119,10 +119,31 @@ priv fn Scene.way_home(s: Scene, side: u64, clock: f64) -> Option<Stance> {
     .Some(on_the_way(glide(s.first_x(side), FIGHTER_X[side], start, start + RECOIL_SECONDS, clock), false, clock, facing))
 }
 
+/// Live Edit: the tote swings on and hits the one who swung it. She stays where she is for a moment.
+priv fn Scene.recoil_stance(s: Scene, side: u64, clock: f64) -> Option<Stance> {
+    let since = clock - IMPACT_AT - RECOIL_DELAY
+    if s.report.strikes[side].recoil <= 0.0 || since < 0.0 || since >= RETURN_AFTER - RECOIL_DELAY { return .None }
+    .Some(Stance { action: .Hurt, clock: since, x: s.last_x(side), facing: facing_of(side) })
+}
+
+/// Where `side` is at any moment of a round.
 pub fn Scene.stance(s: Scene, side: u64, clock: f64) -> Stance {
+    if s.fallen_stance(side, clock) is .Some(stance) { return stance }
+    s.standing_stance(side, clock)
+}
+
+/// The same for as long as nobody is knocked out by anything but a hit.
+pub fn Scene.standing_stance(s: Scene, side: u64, clock: f64) -> Stance {
+    if s.moment(clock) is .Some(moment) { return s.act_stance(moment, side) }
+    if s.has_draft() && clock >= s.finale_at() { return s.draft_stance(side, clock - s.finale_at()) }
+    s.attack_stance(side, s.fight_clock(clock))
+}
+
+priv fn Scene.attack_stance(s: Scene, side: u64, clock: f64) -> Stance {
     let home = Stance { action: .Idle, clock, x: FIGHTER_X[side], facing: facing_of(side) }
     if s.hurt_stance(side, clock) is .Some(stance) { return stance }
-    if !s.has_prompt(side) || clock < LAUNCH_AT { return home }
+    if s.recoil_stance(side, clock) is .Some(stance) { return stance }
+    if !s.is_attacking(side) || clock < LAUNCH_AT { return home }
     // Who was hit is home already.
     if s.report.strikes[1 - side].damage > 0.0 && clock >= IMPACT_AT { return home }
     if s.way_home(side, clock) is .Some(stance) { return stance }

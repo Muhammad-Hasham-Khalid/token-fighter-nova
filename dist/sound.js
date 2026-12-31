@@ -4,7 +4,7 @@
 import { FIGHTER_SOUNDS } from "./fighter-sounds.js";
 import { CLIPS, LOOPS } from "./sound-map.js";
 
-const FIGHTER_STEP = 32;
+const FIGHTER_STEP = 64;
 const SEMITONE = 2 ** (1 / 12);
 /** Menus, counters and the tunes of the fighters all start from this note, G4. */
 const KEY_NOTE = 392;
@@ -313,6 +313,38 @@ function playKnockout(state, fighter) {
   speak(state, fighter.voice, { drop: 3, volume: 0.4 });
 }
 
+/** A rubber stamp the size of a house, or a price tag. */
+function playStamp(state) {
+  playClip(state, { clip: "slam_02", volume: 0.8, rate: 0.75 });
+  playNoise(state, { duration: 0.05, filterType: "bandpass", filterFrequency: 900, filterQ: 1.5, volume: 0.7 });
+  playTone(state, { waveform: "sine", frequency: 96, endFrequency: 50, duration: 0.2, volume: 0.6 });
+}
+
+/** The teeth of a zip, faster and faster. */
+function playZip(state) {
+  for (let tooth = 0; tooth < 16; tooth += 1) {
+    playNoise(state, { delay: 0.3 * (tooth / 16) ** 0.7, duration: 0.022, filterType: "bandpass", filterFrequency: 2200 + tooth * 170, filterQ: 5, volume: 0.55 });
+  }
+}
+
+/** A spring, for things that should not have legs. */
+function playBoing(state) {
+  playClip(state, { clip: "spring_03", volume: 0.5, rate: 0.8 });
+  playTone(state, { waveform: "triangle", frequency: 180, endFrequency: 520, duration: 0.18, volume: 0.25 });
+  playTone(state, { waveform: "triangle", delay: 0.14, frequency: 460, endFrequency: 240, duration: 0.2, volume: 0.18 });
+}
+
+/** Something large comes down from the sky. */
+function playWhistle(state) {
+  playTone(state, { waveform: "sine", frequency: 1900, endFrequency: 320, duration: 0.55, attack: 0.05, volume: 0.22 });
+}
+
+/** The lamps go off, one switch and a hum that dies. */
+function playLightsOut(state) {
+  playClip(state, { clip: "metal_slam_01", volume: 0.35, rate: 0.7 });
+  playTone(state, { waveform: "sawtooth", frequency: 120, endFrequency: 36, duration: 0.9, filterType: "lowpass", filterFrequency: 500, volume: 0.35 });
+}
+
 const SOUNDS = Object.freeze([
   playCursor, playConfirm, playDeal, playLock, playDenied, playClock, playPow, playBam, playKaboom,
   playClash, playBlock, playGlitch, playSlash, playLose, playLevelUp, playRest, playCount, playCheer, playThink,
@@ -324,7 +356,7 @@ const SOUNDS = Object.freeze([
   (state, fighter) => playLayers(state, fighter.bigHit),
   playOverclock, playKnockout,
   (state, fighter) => playMotif(state, fighter, 0.16, 0.2),
-  playRun,
+  playRun, playStamp, playZip, playBoing, playWhistle, playLightsOut,
 ]);
 
 async function loadSound(context, name) {

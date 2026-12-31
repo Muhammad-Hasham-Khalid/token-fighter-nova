@@ -14,6 +14,7 @@ const DICE_STREAM: u64 = 2
 const OPEN_SOURCE_ENERGY: u64 = 2
 const MIGHTY_REST_ENERGY: u64 = 2
 const PERSISTENT_ENERGY: u64 = 2
+const NO_ACT: Act = Act { side: 0, is_invoice: false, stunt: .None, amount: 0.0, hp: [0.0, 0.0] }
 
 @derive(Copy, Eq, Show)
 pub enum Outcome { Playing, Won { side: u64 }, Draw }
@@ -31,6 +32,13 @@ pub struct Side {
     /// The first round in which this side can write a prompt.
     pub writes_from: u64
     pub total_tokens: f64
+    /// The energy that the next prompt costs less, after the builder leaked her prices.
+    pub discount: u64
+    /// The builder lies under her import and loses this round.
+    pub is_buried: bool
+    /// The builder deleted the store, so there is no background this round.
+    pub has_no_store: bool
+    pub invoices: [Invoice; 4]
 }
 
 @derive(Copy)
@@ -56,6 +64,13 @@ pub struct Strike {
     pub slot: u64
     pub is_right: bool
     pub damage: f64
+    /// What the answer would hit for without anyone in the way.
+    pub raw: f64
+    /// What the builder does to herself with a hit, because of Live Edit.
+    pub recoil: f64
+    pub stunt: Stunt
+    /// The builder could not do anything, because she lay under her import.
+    pub is_buried: bool
 }
 
 /// The events of one round, enough to show it without calculating anything again.
@@ -63,12 +78,19 @@ pub struct Strike {
 pub struct RoundReport {
     pub strikes: [Strike; 2]
     pub hp_before: [f64; 2]
+    /// What happened before the attacks. Only the first `act_count` places count.
+    pub acts: [Act; 4]
+    pub act_count: u64
+    /// The match ended before the attacks, so there were none.
+    pub is_cut_short: bool
+    /// The sides whose win was only saved as a draft.
+    pub is_draft: [bool; 2]
 }
 
 /// Drops the next prompt on top of the queue. A full queue gets none.
 priv fn Side.drop_prompt(mut s: Side, seed: u64, side: u64) {
     if s.queued >= QUEUE_SIZE { return }
-    s.queue[s.queued] = prompt_at(seed, side, s.drawn)
+    s.queue[s.queued] = prompt_at(deck_of(s.fighter), seed, side, s.drawn)
     s.queued += 1
     s.drawn += 1
 }
@@ -92,7 +114,8 @@ pub fn Side.new(id: u64) -> Side {
     let none = Prompt { template: 0, variant: 0, thing: 0 }
     Side {
         fighter: id, hp: fighter(id).hp, energy: START_ENERGY, queue: [none, none, none, none, none, none], queued: 0, drawn: 0,
-        writes_from: 1, total_tokens: 0.0,
+        writes_from: 1, total_tokens: 0.0, discount: 0, is_buried: false, has_no_store: false,
+        invoices: [Invoice { due: 0, amount: 0.0 }, Invoice { due: 0, amount: 0.0 }, Invoice { due: 0, amount: 0.0 }, Invoice { due: 0, amount: 0.0 }],
     }
 }
 
@@ -102,13 +125,15 @@ pub fn Side.is_overclocked(s: Side) -> bool { s.hp > 0.0 && s.hp_share() <= OVER
 pub fn Side.cost_of(s: Side, slot: u64, is_thinking: bool) -> u64 {
     let me = fighter(s.fighter)
     let price = me.energy_for(s.queue[slot].priced_card())
-    if is_thinking { price + me.think_cost(s.is_overclocked()) } else { price }
+    let full = if is_thinking { price + me.think_cost(s.is_overclocked()) } else { price }
+    if s.discount == 0 { full } else { std.num.max(full, s.discount + 1) - s.discount }
 }
 
 pub fn Side.can_think(s: Side) -> bool { s.energy >= THINK_AT }
 
 /// A prompt needs its energy, all of it.
 pub fn Side.can_pick(s: Side, pick: Pick) -> bool {
+    if s.is_buried { return pick == .Nothing }
     match pick {
         .Slot(slot) => slot < s.queued && s.cost_of(slot, false) <= s.energy
         .Think(slot) => slot < s.queued && s.can_think() && s.cost_of(slot, true) <= s.energy
@@ -142,6 +167,8 @@ pub fn Side.chance_right(s: Side, pick: Pick) -> f64 {
     let .Some(slot) = pick.slot() else { return 1.0 }
     let me = fighter(s.fighter)
     if s.is_overclocked() && me.skill == .Masterwork { return 1.0 }
+    // A stunt goes wrong in its own way.
+    if s.queue[slot].stunt().replaces_hit() { return 1.0 }
     me.chance_right(s.queue[slot].card().is_hard, s.mode_of(pick))
 }
 
@@ -172,6 +199,7 @@ pub fn energy_income(skill: Skill, kind: Kind, is_overclocked: bool) -> u64 {
 }
 
 priv fn Match.judge(m: Match) -> Outcome {
+    for side in 0u64..2 { if never_wins(m.sides[side].fighter) { return m.judge_builder(side) } }
     let is_down = [m.sides[0].hp <= 0.0, m.sides[1].hp <= 0.0]
     if is_down[0] && is_down[1] { return .Draw }
     if is_down[0] { return .Won(1) }
@@ -183,11 +211,18 @@ priv fn Match.judge(m: Match) -> Outcome {
     if a > b { .Won(0) } else { .Won(1) }
 }
 
+/// A match with the builder on `side`: she loses it, and two of them both lose.
+priv fn Match.judge_builder(m: Match, side: u64) -> Outcome {
+    let is_over = m.sides[0].hp <= 0.0 || m.sides[1].hp <= 0.0 || m.round >= LAST_ROUND
+    if !is_over { return .Playing }
+    if never_wins(m.sides[1 - side].fighter) { .Draw } else { .Won(1 - side) }
+}
+
 /// Only one written prompt can wait in the queue.
 pub fn Match.can_write(m: Match, side: u64) -> bool {
     let s = m.sides[side]
     for place in 0..s.queued { if s.queue[place].is_written() { return false } }
-    m.outcome == .Playing && m.round >= s.writes_from
+    m.outcome == .Playing && m.round >= s.writes_from && !s.is_buried
 }
 
 /// Puts a prompt of the player on top of its queue, where it waits like any other. In a full queue it
@@ -212,8 +247,23 @@ pub fn Match.resolve(mut m: Match, wanted: [Pick; 2]) -> RoundReport {
     let report = RoundReport {
         strikes: [strike_of(m.sides[0], picks[0], a, b.attack), strike_of(m.sides[1], picks[1], b, a.attack)],
         hp_before: [m.sides[0].hp, m.sides[1].hp],
+        acts: [NO_ACT, NO_ACT, NO_ACT, NO_ACT], act_count: 0, is_cut_short: false, is_draft: [false, false],
     }
-    for side in 0..2 { m.settle(side, report.strikes[side], report.strikes[1 - side].damage) }
+    let ledger = Ledger { fighters: [m.sides[0].fighter, m.sides[1].fighter], hp: report.hp_before, is_draft: [false, false] }
+    m.play_acts(mut report, mut ledger)
+    report.is_cut_short = ledger.is_over()
+    for side in 0..2 {
+        if report.is_cut_short {
+            report.strikes[side].damage = 0.0
+            report.strikes[side].recoil = 0.0
+        }
+        ledger.hit(side, report.strikes[side].damage)
+    }
+    for side in 0..2 { if report.strikes[side].recoil > 0.0 { ledger.hurt(side, report.strikes[side].recoil) } }
+    ledger.close()
+    report.is_draft = ledger.is_draft
+    for side in 0..2 { m.settle(side, report.strikes[side], ledger.hp[side]) }
+    for side in 0..2 { m.leave_behind(side, report.strikes[side]) }
     m.outcome = m.judge()
     if m.outcome == .Playing {
         m.round += 1
@@ -222,24 +272,60 @@ pub fn Match.resolve(mut m: Match, wanted: [Pick; 2]) -> RoundReport {
     report
 }
 
+/// The invoices that are due, then the stunts. Nothing more happens once somebody is down.
+priv fn Match.play_acts(mut m: Match, mut report: RoundReport, mut ledger: Ledger) {
+    for side in 0u64..2 {
+        for i in 0..OPEN_INVOICES {
+            let invoice = m.sides[side].invoices[i]
+            if invoice.due == m.round && !ledger.is_over() {
+                m.sides[side].invoices[i] = Invoice { due: 0, amount: 0.0 }
+                ledger.hit(side, invoice.amount)
+                report.add_act(Act { side, is_invoice: true, stunt: .None, amount: invoice.amount, hp: ledger.hp })
+            }
+        }
+    }
+    for side in 0u64..2 {
+        let strike = report.strikes[side]
+        if strike.stunt.replaces_hit() && !ledger.is_over() {
+            let amount = ledger.play(side, strike.stunt, strike.raw, strike.is_overclocked)
+            report.add_act(Act { side, is_invoice: false, stunt: strike.stunt, amount, hp: ledger.hp })
+        }
+    }
+}
+
+priv fn RoundReport.add_act(mut r: RoundReport, act: Act) {
+    if r.act_count >= MOST_ACTS { return }
+    r.acts[r.act_count] = act
+    r.act_count += 1
+}
+
 /// Health and energy of one side after a round.
-priv fn Match.settle(mut m: Match, side: u64, strike: Strike, taken: f64) {
+priv fn Match.settle(mut m: Match, side: u64, strike: Strike, hp: f64) {
     let state = m.sides[side]
     let me = fighter(state.fighter)
-    let income = energy_income(me.skill, strike.kind, strike.is_overclocked)
-    m.sides[side].hp = std.f64.max(0.0, state.hp - taken)
+    // Nobody rests under a pile of boxes.
+    let income = if strike.is_buried { ROUND_ENERGY } else { energy_income(me.skill, strike.kind, strike.is_overclocked) }
+    m.sides[side].hp = hp
     m.sides[side].energy = std.num.min(state.energy - strike.cost + income, MAX_ENERGY)
     m.sides[side].total_tokens += strike.tokens
-    if strike.kind == .Prompt { m.sides[side].take_prompt(strike.slot) }
+    m.sides[side].is_buried = false
+    m.sides[side].has_no_store = false
+    if strike.kind == .Prompt {
+        m.sides[side].take_prompt(strike.slot)
+        m.sides[side].discount = 0
+    }
 }
 
 priv fn strike_of(s: Side, pick: Pick, mine: Throw, foe: Attack) -> Strike {
     let me = mine.attack
     let slot = pick.slot() ?? 0
+    let stunt: Stunt = if me.kind == .Prompt { s.queue[slot].stunt() } else { .None }
+    let hit = if stunt.replaces_hit() { 0.0 } else { damage(me, foe) }
     Strike {
         kind: me.kind, prompt: s.queue[slot], is_overclocked: me.is_overclocked, tokens: me.tokens,
         thinking_tokens: mine.tokens.thinking,
         cost: if me.kind == .Prompt { s.cost_of(slot, me.is_thinking) } else { 0 },
-        is_thinking: me.is_thinking, slot, is_right: me.is_right, damage: damage(me, foe),
+        is_thinking: me.is_thinking, slot, is_right: me.is_right, damage: hit, raw: me.raw_damage(),
+        recoil: if me.uses(.LiveEdit) { hit * LIVE_EDIT_SHARE } else { 0.0 }, stunt, is_buried: s.is_buried,
     }
 }

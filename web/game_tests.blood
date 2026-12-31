@@ -263,13 +263,12 @@ test "a locked fighter cannot be chosen, and can after enough XP" {
     let new_player = Game.new(1, 0, 0)
     open_mode(mut new_player, 0)
     for _ in 0..3 { new_player.press(KEY_RIGHT) }
+    assert !new_player.is_open(3)
     new_player.press(KEY_ENTER)
     assert new_player.screen == .Select && new_player.cursor == 3
     let expert = Game.new(1, 0, ALL_UNLOCKED)
     open_mode(mut expert, 0)
     expert.press(KEY_UP)
-    expert.press(KEY_RIGHT)
-    expert.press(KEY_RIGHT)
     expert.press(KEY_RIGHT)
     expert.press(KEY_ENTER)
     assert expert.screen == .Deal && expert.fighters[0] == 11
@@ -326,7 +325,13 @@ test "without shake a large hit does not move the picture" {
 /// A round with these picks that is ready to be shown.
 priv fn scene_of(seed: u64, fighters: [u64; 2], picks: [engine.Pick; 2]) -> Scene {
     let before = engine.Match.new(seed, fighters)
-    for side in 0u64..2 { before.sides[side].energy = engine.MAX_ENERGY }
+    for side in 0u64..2 {
+        before.sides[side].energy = engine.MAX_ENERGY
+        // A prompt that every fighter just answers. The stunts have their own tests.
+        if before.sides[side].fighter == BUILDER {
+            for slot in 0..before.sides[side].queued { before.sides[side].queue[slot] = engine.prompt_at(engine.SHARED_DECK, seed, side, slot) }
+        }
+    }
     let after = before
     let report = after.resolve(picks)
     Scene.new(before, report, after)
@@ -364,6 +369,7 @@ test "every fighter has its own voice and its own attack sounds" {
 priv fn watched_match(seed: u64) -> Game {
     let g = Game.new(seed, 0, 0)
     open_mode(mut g, 5)
+    g.press(KEY_LEFT)
     g.press(KEY_LEFT)
     g.press(KEY_ENTER)
     g.press(KEY_ENTER)

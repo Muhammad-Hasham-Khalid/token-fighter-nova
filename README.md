@@ -1,7 +1,7 @@
 # Token Fighter Nova
 
 A browser fighting game where more tokens win. It never calls an AI model.
-Phase 2 is built: 12 fighters with their own attacks, sounds and skills, random prompts, the
+Phase 2 is built: 13 fighters with their own attacks, sounds and skills, random prompts, the
 computer on Easy, Medium and Hard, two players on one keyboard, AI vs AI, training, XP and unlocks.
 
 A fan-made parody. Not affiliated with, or approved by, any AI company.
@@ -37,6 +37,24 @@ counts, and so does how much a model has to think. A one-word question can take 
 R opens the text box for your own prompt. Training shows the likely tokens of each prompt. M mutes, F turns shake and flash off, Z is full screen,
 Esc goes back to the title. Taps and clicks work too, except with two players.
 
+## The fighter who never wins
+
+Shelly Cartwrong is a parody of careless AI builders. She says yes to everything, ships at once and tests
+nothing. She has the least health and the lowest index, she is open from level 1, and she cannot win, also
+when a person plays her:
+
+- A hit of hers that should knock the other fighter out leaves it at the smallest health. The win is saved as a
+  draft, the draft fails to publish, and she knocks herself out.
+- At the round limit the other fighter wins, whatever the health is.
+- Shelly against Shelly has no winner.
+- Her skill, Live Edit, swings half of each hit that lands back into her own face.
+
+Only she gets the prompts in `engine/data/builder-cards.json`, and she gets no others. Most of them are stunts,
+which happen before the attacks and take the place of her hit: a payment app that gets her rejected at any
+health, a button that runs away, damage on Net 30 terms. The others are ordinary prompts with a bad result.
+Her rules are in `engine/builder.blood`, and `engine/builder_tests.blood` proves over many seeds that she never
+wins.
+
 ## Where the tokens come from
 
 Each prompt in `engine/data/cards.json` has the tokens an average model needs for the answer and for the
@@ -57,9 +75,10 @@ of real answers.
 | --- | --- |
 | `scripts/setup.sh` | Installs the pinned Blood compiler in `.toolchain/`. Run it once. |
 | `scripts/test.sh` | Type check, lint and all tests |
-| `python3 scripts/balance.py [matches]` | Plays every pair of fighters and reports win rates. `--tune` adjusts health. |
+| `python3 scripts/balance.py [matches]` | Plays every pair of fighters and reports win rates. `--tune` adjusts health. Shelly is left out of both, because she never wins. |
 | `scripts/build.sh` | Builds the site into `dist/`. Commit the result. |
 | `uv run -q tools/bake_art.py` | Packs `art/` into `web/public/atlas.png`. Needed only when the art changes. |
+| `uv run -q tools/draw_builder.py` | Draws the sprites and props of Shelly Cartwrong in `art/`. Run `tools/bake_art.py` after it. |
 | `uv run -q tools/bake_sounds.py` | Packs `art/sounds/` and `art/ambience/` into the two mp3 files in `web/public/`. Needs `ffmpeg`, and only when the sounds change. |
 | `uv run -q tools/train_judge.py` | Learns to read typed prompts again, after a change in `engine/data/`. Never add the check prompts to the ones it learns from. |
 | `npx wrangler dev` | Serves `dist/` on this computer |
@@ -69,7 +88,7 @@ The build needs LLVM's `wasm-ld`. It finds the one from a Rust toolchain, or use
 
 `NAME_MODE=real scripts/build.sh` puts a site with real model names in `dist-real/`. It is for private
 use only, so git ignores that folder. See it with `npx wrangler dev --assets dist-real`. It needs `engine/data/real-names.json`, which git ignores: one JSON object with
-each `stageName` as a key and the real name as its value.
+each `stageName` as a key and the real name as its value. Shelly Cartwrong is not a model, so she keeps her name there and is not in that file.
 
 ## Putting it online
 
@@ -84,6 +103,7 @@ repository to a Worker named `token-fighter-nova`, leave the build command empty
 - `balance/`: the match simulator behind `scripts/balance.py`.
 - `web/`: screens, input and drawing. `web/writing.blood` and `web/public/writer.js` are the text box.
 - `web/stance.blood`: where a fighter is and which of its own moves it does at each moment of a round.
+- `web/acts.blood`, `web/stunts.blood` and `web/draft.blood`: when the stunts of Shelly happen, what they look like, and her win that never gets published.
 - `web/signature.blood` and `web/public/fighter-sounds.js`: the colors, words and sounds of each fighter's moves.
 - `art/`: source sprites, sounds and fonts. Authors and licences are in `art/CREDITS.md`.
 - `tools/`: the data generator and the art and sound packers. They are outside the workspace, because the workspace needs their output.

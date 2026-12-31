@@ -7,6 +7,8 @@ const SOURCE_LINE: str = "Fighter numbers are inspired by public benchmark data.
 const ENDING_X: i64 = 140
 /// The width for the words about a skill.
 pub const SKILL_TEXT_WIDTH: i64 = 346
+/// The width for a name in the grid.
+pub const TILE_TEXT_WIDTH: i64 = 94
 const HEALTHIEST: f64 = 140.0
 const MOST_TALK: f64 = 1.7
 /// The energy use of the thirstiest fighter, and the span down to the most frugal one.
@@ -100,13 +102,20 @@ priv fn Game.draw_tile(g: Game, mut c: Canvas, id: u64) {
     let is_active = g.cursor == id
     let top = if is_active { SUN } else { NIGHT_LIGHT }
     c.panel(box, top, if is_active { EMBER } else { NIGHT }, if is_active { WHITE } else { INK })
-    let small = Sprite { scale: std.num.clamp(FIGHTER_SCALES[id] - 1, 1, 2), ..Sprite.standing(id, box.center(), box.y + 116, 1, g.time) }
-    Sprite { clock: if is_active { g.time } else { 0.0 }, darkness: if is_open { 0 } else { 225 }, ..small }.draw(mut c)
-    c.rect(box.x + 2, box.y + box.height - 26, box.width - 4, 24, INK)
     let label = if is_open { who.name.to_owned() } else { "Level ${who.unlock}" }
-    let font = fitting(label, box.width - 8, .Body, .Small)
-    c.text_center(font, box.center(), box.y + box.height - 26, label, if is_open { WHITE } else { FADED })
+    let lines = tile_lines(label)
+    let strip = lines.len().to_i64() * 17 + 7
+    let small = Sprite { scale: std.num.clamp(FIGHTER_SCALES[id] - 1, 1, 2), ..Sprite.standing(id, box.center(), box.y + 140 - strip, 1, g.time) }
+    Sprite { clock: if is_active { g.time } else { 0.0 }, darkness: if is_open { 0 } else { 225 }, ..small }.draw(mut c)
+    c.rect(box.x + 2, box.y + box.height - strip - 2, box.width - 4, strip, INK)
+    let font = if lines.len() == 1 { fitting(label, TILE_TEXT_WIDTH, .Body, .Small) } else { Font.Small }
+    for i in 0..lines.len() {
+        c.text_center(font, box.center(), box.y + box.height - strip - 2 + i.to_i64() * 17, lines[i], if is_open { WHITE } else { FADED })
+    }
 }
+
+/// A name that is too long for one line of its tile gets two.
+pub fn tile_lines(label: str) -> Vec<str> { Font.Small.wrap(label, TILE_TEXT_WIDTH) }
 
 priv fn Game.draw_detail(g: Game, mut c: Canvas) {
     let id = g.cursor
@@ -155,15 +164,29 @@ pub fn Game.draw_select(g: Game, mut c: Canvas) {
     draw_button(mut c, confirm_region(), label, is_open)
 }
 
-priv fn Game.result_title(g: Game) -> str {
+pub fn Game.result_title(g: Game) -> str {
     match g.bout.outcome {
         .Won { side } => {
             if g.mode == .TwoPlayers { return "PLAYER ${side + 1} WINS" }
             if g.mode == .Watch { return "${engine.fighter(g.fighters[side]).name} WINS" }
             if side == 0 { "YOU WIN" } else { "COMPUTER WINS" }
         }
-        _ => "DRAW"
+        _ => if g.is_mirror() { "NOBODY WINS" } else { "DRAW" }
     }
+}
+
+/// Two builders against each other.
+priv fn Game.is_mirror(g: Game) -> bool { g.fighters[0] == BUILDER && g.fighters[1] == BUILDER }
+
+priv fn Game.has_draft(g: Game, side: u64) -> bool { g.scene is .Some(scene) && scene.report.is_draft[side] }
+
+priv fn Game.has_rejection(g: Game, side: u64) -> bool { g.scene is .Some(scene) && scene.is_rejected(side) }
+
+/// Why the match is over.
+pub fn Game.ending_reason(g: Game) -> str {
+    if g.has_draft(0) || g.has_draft(1) { return DRAFT_TITLE }
+    if g.has_rejection(0) || g.has_rejection(1) { return "APP REJECTED" }
+    if g.bout.sides[0].hp <= 0.0 || g.bout.sides[1].hp <= 0.0 { "CONTEXT LOST" } else { "OUT OF ROUNDS" }
 }
 
 pub fn Game.draw_ending(g: Game, mut c: Canvas) {
@@ -171,15 +194,16 @@ pub fn Game.draw_ending(g: Game, mut c: Canvas) {
     if g.is_raining { draw_rain(mut c, g.time) }
     for side in 0u64..2 {
         let has_won = g.bout.outcome == .Won(side)
-        let action: Action = if g.bout.sides[side].hp <= 0.0 { .Down } else { .Idle }
+        let action: Action = if g.has_rejection(side) { .Flat } else if g.bout.sides[side].hp <= 0.0 { .Down } else { .Idle }
         let x = if side == 0 { ENDING_X } else { WIDTH - ENDING_X }
-        Sprite { action, clock: if action == .Down { 10.0 } else { g.time }, x, ..g.sprite(side) }.draw(mut c)
+        Sprite { action, clock: if action == .Idle { g.time } else { 10.0 }, x, ..g.sprite(side) }.draw(mut c)
         let voice = engine.persona(g.fighters[side])
-        draw_bubble(mut c, x, 258, if has_won { voice.win_line.to_owned() } else { voice.lose_line.to_owned() })
+        // A win in draft is the only kind of win that the builder ever talks about.
+        draw_bubble(mut c, x, 258, if has_won || g.has_draft(side) { voice.win_line.to_owned() } else { voice.lose_line.to_owned() })
     }
-    let has_knockout = g.bout.sides[0].hp <= 0.0 || g.bout.sides[1].hp <= 0.0
-    c.shout(.Title, WIDTH / 2, 12, if has_knockout { "CONTEXT LOST" } else { "OUT OF ROUNDS" }, DANGER)
+    c.shout(.Title, WIDTH / 2, 12, g.ending_reason(), DANGER)
     c.shout(.Shout, WIDTH / 2, 54, g.result_title(), WHITE)
+    if g.is_mirror() { c.shout(.Label, WIDTH / 2, 140, MIRROR_TEXT, GOLD) }
     g.draw_totals(mut c)
     g.draw_reward(mut c)
     let labels: [str; 2] = ["REMATCH", "MENU"]

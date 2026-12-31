@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Runs the balance test on all processor cores and prints the result. With --tune it also moves
-the health of each fighter in engine/data/fighters.json until the win rates are even."""
+the health of each fighter in engine/data/fighters.json until the win rates are even.
+The builder never wins, so she takes no part in it."""
 import json, os, pathlib, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -10,6 +11,8 @@ DATA = ROOT / "engine/data/fighters.json"
 LOWEST, HIGHEST = 0.40, 0.60
 # Each kind of action must be worth it this often.
 LEAST_USED = 0.10
+# The skill of the fighter who never wins.
+BUILDER_SKILL = "LiveEdit"
 TUNE_STEPS = 6
 HEALTH_PER_WIN_SHARE = 45
 # Question, what the first player must win: at least, at most.
@@ -26,6 +29,11 @@ QUESTIONS = {
 }
 
 
+def contenders(fighters):
+    """The fighters who can win, as (number, fighter)."""
+    return [(number, fighter) for number, fighter in enumerate(fighters) if fighter["skill"] != BUILDER_SKILL]
+
+
 def build():
     subprocess.run(["blood", "run", "tools/generate_data.blood", "--", "stage"], cwd=ROOT, check=True)
     PROGRAM.parent.mkdir(exist_ok=True)
@@ -38,12 +46,13 @@ def run(name, matches):
     return [line.split() for line in output.splitlines()]
 
 
-def play_pairs(pool, count, matches):
+def play_pairs(pool, numbers, matches):
     """Win share of each row fighter against each column fighter, and the averages of the other numbers."""
-    rows = [row for part in pool.map(lambda fighter: run(fighter, matches), range(count)) for row in part]
-    wins = [[0.0] * count for _ in range(count)]
+    rows = [row for part in pool.map(lambda fighter: run(fighter, matches), numbers) for row in part]
+    place = {number: index for index, number in enumerate(numbers)}
+    wins = [[0.0] * len(numbers) for _ in numbers]
     for first, second, share, *_ in rows:
-        wins[int(first)][int(second)] = float(share)
+        wins[place[int(first)]][place[int(second)]] = float(share)
     return wins, [sum(float(row[column]) for row in rows) / len(rows) for column in range(3, 8)]
 
 
@@ -60,17 +69,19 @@ def tune(pool, matches):
     for step in range(TUNE_STEPS):
         fighters = json.loads(DATA.read_text())
         build()
-        shares = average_shares(play_pairs(pool, len(fighters), matches)[0])
+        rivals = contenders(fighters)
+        shares = average_shares(play_pairs(pool, [number for number, _ in rivals], matches)[0])
         print(f"step {step + 1}: lowest {min(shares):.0%}, highest {max(shares):.0%}")
-        for fighter, share in zip(fighters, shares):
+        for (_, fighter), share in zip(rivals, shares):
             fighter["hp"] = round(fighter["hp"] + HEALTH_PER_WIN_SHARE * (0.5 - share))
         DATA.write_text(json.dumps(fighters, indent=2, ensure_ascii=False) + "\n")
 
 
 def report(pool, matches):
-    fighters = json.loads(DATA.read_text())
+    rivals = contenders(json.loads(DATA.read_text()))
+    fighters = [fighter for _, fighter in rivals]
     build()
-    wins, (rounds, *kinds, thoughts) = play_pairs(pool, len(fighters), matches)
+    wins, (rounds, *kinds, thoughts) = play_pairs(pool, [number for number, _ in rivals], matches)
     shares = average_shares(wins)
     failures = 0
     print(f"{'Fighter':18}{'Health':>7}{'Wins':>7}   worst and best opponent")

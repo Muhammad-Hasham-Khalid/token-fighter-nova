@@ -11,6 +11,8 @@ struct Signature {
 
 /// The one who shoots. Everyone else has to come close.
 pub const ARCHER: u64 = 4
+/// The builder. She has her own prompts and her own way to lose.
+pub const BUILDER: u64 = 12
 const ARCHER_DISTANCE: i64 = 230
 /// The part of the reach that is left between two fighters, so a blade goes into the target.
 const REACH_SHARE: f64 = 0.62
@@ -31,6 +33,7 @@ priv fn signature(fighter: u64) -> Signature {
         8 => Signature { color: 0xf2ead2, first_word: "JAB!", last_word: "THE END!" }
         9 => Signature { color: 0xffe27a, first_word: "EN GARDE!", last_word: "BY DECREE!" }
         10 => Signature { color: 0xff7a2a, first_word: "LIFTOFF!", last_word: "TOUCHDOWN!" }
+        12 => Signature { color: 0xff7f6a, first_word: "HANDBAG!", last_word: "BULK ORDER!" }
         _ => Signature { color: 0xd9b0ff, first_word: "POOF!", last_word: "PLOT TWIST!" }
     }
 }

@@ -250,5 +250,26 @@
     "restLine": "Meanwhile, elsewhere...",
     "winLine": "And I lived happily.",
     "loseLine": "An unreliable narrator."
+  },
+  {
+    "stageName": "Shelly Cartwrong",
+    "hp": 78,
+    "contextK": 1000,
+    "index": 9,
+    "kiloTokens": 160,
+    "price": 0.4,
+    "unlock": 1,
+    "house": "The Checkout Counter",
+    "title": "The builder who ships on Fridays",
+    "skill": "LiveEdit",
+    "skillName": "Live Edit",
+    "skillText": "Each hit that lands also hits her for half",
+    "intro": "Tell me your problem. I'll build you a bigger one.",
+    "shortLine": "Done! Don't check.",
+    "longLine": "I rebuilt your whole store!",
+    "guardLine": "Is this a return?",
+    "restLine": "Abandoning my cart.",
+    "winLine": "My win is live! In draft.",
+    "loseLine": "It worked in preview."
   }
 ]

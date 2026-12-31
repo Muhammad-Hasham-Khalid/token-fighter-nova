@@ -44,10 +44,19 @@ FIGHTERS = [
     ("medieval-king-pack", 2, 6, ("attack1", 3), ("attack2", 3)),
     ("hero-knight", 3, 11, ("attack1", 3), ("attack2", 3)),
     ("wizard-pack", 2, 6, ("attack1", 4), ("attack2", 5)),
+    ("shelly-cartwrong", 2, 8, ("attack1", 4), ("attack2", 4)),
 ]
+# Her tote stands on the floor too, so the point between her feet cannot be measured. It comes from
+# tools/draw_builder.py.
+KNOWN_FEET = {"shelly-cartwrong": (88, 116)}
 # The names of the other actions in the packs. The first file that exists is used.
 HURT = ["takehit", "gethit", "hit"]
 RUN = ["run", "move"]
+# Actions that only some packs have. The others stand still instead.
+EXTRAS = ["guard", "rest", "flat"]
+# The props of the builder and how many frames each one has. The names become constants. The second half
+# of the button and the door is for a builder who looks to the left.
+PROPS = [("stamp", 1), ("rejected", 1), ("button", 10), ("door", 10), ("carton", 1), ("envelope", 2), ("tag", 1)]
 # The order of the Font enum in web/font.blood.
 FONTS = [
     ("BarlowSemiCondensed-SemiBold.ttf", 17),
@@ -115,11 +124,15 @@ def bake_fighter(packer, fighter, frames_out, actions_out):
     base = ART / "fighters" / folder
     idle = Image.open(base / "idle.png")
     frame_width = idle.width // idle_count
-    anchor_x, anchor_y = feet(cut_frames(base / "idle.png", frame_width))
+    anchor_x, anchor_y = KNOWN_FEET.get(folder) or feet(cut_frames(base / "idle.png", frame_width))
     # The order of the Action enum in web/sprite.blood.
-    actions = [["idle"], [first[0]], [finisher[0]], HURT, ["death"], RUN]
+    actions = [["idle"], [first[0]], [finisher[0]], HURT, ["death"], RUN, *([name] for name in EXTRAS)]
     reaches = {}
+    standing = len(actions_out)
     for index, names in enumerate(actions):
+        if names[0] in EXTRAS and not (base / f"{names[0]}.png").exists():
+            actions_out.append(actions_out[standing])
+            continue
         start = len(frames_out)
         for frame in cut_frames(first_file(base, names), frame_width):
             box = frame.getbbox()
@@ -171,6 +184,16 @@ def bake_stage(packer):
     return packer.add(scene.convert("RGBA"))
 
 
+def bake_props(packer):
+    """The frames of a prop keep their full size, so they all have the same place on the screen."""
+    baked = []
+    for name, count in PROPS:
+        path = ART / "effects/builder" / f"{name}.png"
+        width = Image.open(path).width // count
+        baked.append((name, [packer.add(frame) for frame in cut_frames(path, width)]))
+    return baked
+
+
 def table(name, kind, rows):
     width = len(rows[0])
     body = "".join(f"    [{', '.join(map(str, row))}],\n" for row in rows)
@@ -186,6 +209,7 @@ def main():
     bolt = bake_bolt(packer)
     arrow = Image.open(ART / "effects/arrow.png").convert("RGBA")
     arrow = packer.add(arrow.crop(arrow.getbbox()))
+    props = bake_props(packer)
     atlas, places = packer.pack()
 
     def region(index):
@@ -220,6 +244,8 @@ def main():
         + "/// The energy sign and the arrow of the archer: x, y, width, height.\n"
         + f"pub const BOLT: [i64; 4] = [{', '.join(map(str, region(bolt)))}]\n"
         + f"pub const ARROW: [i64; 4] = [{', '.join(map(str, region(arrow)))}]\n\n"
+        + "/// The props of the builder: x, y, width, height of each frame.\n"
+        + "".join(table(name.upper(), "i64", [region(index) for index in frames]) for name, frames in props)
         + "/// Atlas x, y, width, height, then the offset from the pen and the advance.\n"
         + table("GLYPHS", "i64", glyph_rows).rstrip()
         + "\n"

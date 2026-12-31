@@ -3,7 +3,11 @@ namespace web
 
 /// The same order as in tools/bake_art.py.
 @derive(Copy, Eq, Show)
-pub enum Action { Idle, First, Finisher, Hurt, Down, Run }
+pub enum Action {
+    Idle, First, Finisher, Hurt, Down, Run
+    /// Only the builder has pictures for these. Everyone else stands still.
+    Guard, Rest, Flat
+}
 
 @derive(Copy)
 pub struct Sprite {
@@ -29,7 +33,7 @@ pub struct Sprite {
     pub darkness: u32
 }
 
-const ACTION_COUNT: u64 = 6
+const ACTION_COUNT: u64 = 9
 const IDLE_SPEED: f64 = 9.0
 const ACTION_SPEED: f64 = 13.0
 /// An attack stays in the frame that hits for this long.
@@ -51,6 +55,9 @@ priv fn Action.index(a: Action) -> u64 {
         .Hurt => 3
         .Down => 4
         .Run => 5
+        .Guard => 6
+        .Rest => 7
+        .Flat => 8
     }
 }
 
@@ -91,8 +98,9 @@ priv fn attack_step(fighter: u64, action: Action, since_hit: f64) -> u64 {
 priv fn frame_of(fighter: u64, action: Action, clock: f64) -> [i64; 6] {
     let range = ACTIONS[fighter * ACTION_COUNT + action.index()]
     if action.is_attack() { return FRAMES[range[0] + std.num.min(attack_step(fighter, action, clock), range[1] - 1)] }
-    let is_loop = action == .Idle || action == .Run
-    let speed = if action == .Idle { IDLE_SPEED } else { ACTION_SPEED }
+    let is_calm = action == .Idle || action == .Guard || action == .Rest
+    let is_loop = is_calm || action == .Run
+    let speed = if is_calm { IDLE_SPEED } else { ACTION_SPEED }
     let step = (std.f64.max(clock, 0.0) * speed).to_u64()
     FRAMES[range[0] + (if is_loop { step % range[1] } else { std.num.min(step, range[1] - 1) })]
 }
@@ -135,4 +143,5 @@ pub fn Sprite.draw(s: Sprite, mut c: Canvas) {
     }
     let cover = s.cover()
     s.draw_frame(mut c, 0, 0, Look { tint: cover.0, tint_amount: cover.1, ..look })
+    if s.fighter == BUILDER && s.action == .Down { draw_sold_out(mut c, s.x, s.y, s.facing, s.scale, s.clock) }
 }

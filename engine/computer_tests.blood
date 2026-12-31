@@ -1,6 +1,8 @@
 namespace engine
 
-/// Each pair of fighters plays three times.
+/// The fighters who can win. The builder is the last one, and she never does.
+const WINNERS: u64 = FIGHTER_COUNT - 1
+/// Each pair of them plays three times.
 const MATCHES: u64 = 432
 
 test "the computer only picks what it can do" (seed: u64) {
@@ -33,12 +35,16 @@ test "Hard learns habits: it hits a player who always rests, and is careful with
     assert resting > attacking
 }
 
+test "the builder is the last one of the list, and the only one who never wins" {
+    for id in 0..FIGHTER_COUNT { assert never_wins(id) == (id == WINNERS) }
+}
+
 /// Counts wins of side 0 and rounds over many matches, with the fighters going round.
 priv fn play_many(levels: [Level; 2]) -> (u64, u64) {
     let wins: u64 = 0
     let rounds: u64 = 0
     for seed in 0..MATCHES {
-        let m = Match.new(seed, [seed % FIGHTER_COUNT, seed / FIGHTER_COUNT % FIGHTER_COUNT])
+        let m = Match.new(seed, [seed % WINNERS, seed / WINNERS % WINNERS])
         let histories: [History; 2] = [History.new(), History.new()]
         while m.outcome == .Playing {
             let picks: [Pick; 2] = [

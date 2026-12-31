@@ -69,6 +69,8 @@ pub const HELLO_STEP: f64 = 0.9
 const RAIN_CHANCE: u64 = 3
 const URGENT_SECONDS: f64 = 3.0
 const LOCK_SECONDS: f64 = 0.35
+/// Until then a buried side can see why it loses its turn.
+const BURIED_SECONDS: f64 = 0.8
 /// Long enough to read both picks when nobody plays.
 const WATCH_LOCK_SECONDS: f64 = 1.4
 const THINK_MIN: f64 = 1.0
@@ -267,6 +269,8 @@ priv fn Game.advance_pick(mut g: Game, last: f64) {
     for side in 0u64..2 {
         if g.is_computer(side) && g.clock >= g.computer_ready_at[side] { g.lock(side, g.computer_picks[side]) }
     }
+    // Under a pile of cartons there is nothing to pick.
+    for side in 0u64..2 { if g.bout.sides[side].is_buried && g.clock >= BURIED_SECONDS { g.lock(side, .Nothing) } }
     if g.locked_at is .Some(at) {
         if g.clock >= at + (if g.mode == .Watch { WATCH_LOCK_SECONDS } else { LOCK_SECONDS }) { return g.finish_round() }
     }
@@ -373,14 +377,21 @@ priv fn Game.choose_mode(mut g: Game, index: u64) {
     g.open(.Select)
 }
 
+/// The fighter `rows` further down in the same column. The last row is not full, so it can be skipped.
+priv fn next_row(from: u64, rows: u64) -> u64 {
+    let places = GRID_COLUMNS * GRID_ROWS
+    let to = (from + rows * GRID_COLUMNS) % places
+    if to < engine.FIGHTER_COUNT { to } else { (to + rows * GRID_COLUMNS) % places }
+}
+
 priv fn Game.press_select(mut g: Game, key: u32) {
     let before = g.cursor
     let count = engine.FIGHTER_COUNT
     match key {
         KEY_LEFT => g.cursor = (g.cursor + count - 1) % count
         KEY_RIGHT => g.cursor = (g.cursor + 1) % count
-        KEY_UP => g.cursor = (g.cursor + count - GRID_COLUMNS) % count
-        KEY_DOWN => g.cursor = (g.cursor + GRID_COLUMNS) % count
+        KEY_UP => g.cursor = next_row(g.cursor, GRID_ROWS - 1)
+        KEY_DOWN => g.cursor = next_row(g.cursor, 1)
         KEY_ENTER => return g.choose_fighter(g.cursor)
         _ => {}
     }
