@@ -180,7 +180,7 @@ priv fn Game.has_rejection(g: Game, side: u64) -> bool { g.scene is .Some(scene)
 /// Why the match is over.
 pub fn Game.ending_reason(g: Game) -> str {
     if g.has_draft(0) || g.has_draft(1) { return DRAFT_TITLE }
-    if g.has_rejection(0) || g.has_rejection(1) { return "APP REJECTED" }
+    if g.has_rejection(0) || g.has_rejection(1) { return "APP SENT BACK" }
     if g.bout.sides[0].hp <= 0.0 || g.bout.sides[1].hp <= 0.0 { "CONTEXT LOST" } else { "OUT OF ROUNDS" }
 }
 

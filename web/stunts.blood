@@ -69,8 +69,7 @@ pub fn draw_void(mut c: Canvas, share: f64) {
     for y in 0i64..14 { c.rect(left, y * 40 + 22, WIDTH - left, 1, 0x2c2640) }
     if share < 1.0 { return c.rect(left - 3, 0, 6, HEIGHT, 0x7df0c0) }
     c.rect(0, FLOOR_Y + 2, WIDTH, 2, 0x4b4168)
-    c.shout(.Shout, WIDTH / 2, 214, "404", 0x4b4168)
-    c.shout(.Label, WIDTH / 2, 300, "STORE NOT FOUND", 0x5d5280)
+    c.shout(.Shout, WIDTH / 2, 214, "BACK SOON", 0x4b4168)
 }
 
 /// The street behind a round with stunts: gone, on the move, or as always.
@@ -190,7 +189,7 @@ priv fn draw_import(mut c: Canvas, side: u64, rows: f64, since: f64) {
     }
     let shown = std.f64.smoothstep(0.1, 1.3, since) * rows
     if since < 1.9 { return c.shout(.Title, WIDTH / 2, 236, "${grouped(shown)} ROWS", GOLD) }
-    c.shout(.Title, WIDTH / 2, 236, "ROW 1 FAILED", DANGER)
+    c.shout(.Title, WIDTH / 2, 236, "ROW 1 IS SHY", DANGER)
 }
 
 priv fn draw_order(mut c: Canvas, scene: Scene, act: engine.Act, since: f64) {
@@ -216,7 +215,7 @@ priv fn draw_mail(mut c: Canvas, side: u64, since: f64) {
         if since >= start { centered(ENVELOPE[wing], x, FLOOR_Y + 4 - height.to_i64()).draw(mut c) }
     }
     if since > 0.6 && since < 1.5 { c.shout(.Shout, WIDTH / 2, 214, "SENT!", GUARD) }
-    if since >= 1.9 { c.shout(.Title, WIDTH / 2, 230, "0 DELIVERED", DANGER) }
+    if since >= 1.9 { c.shout(.Title, WIDTH / 2, 230, "ON THE WAY", DANGER) }
 }
 
 priv fn draw_loading(mut c: Canvas, since: f64) {
@@ -266,7 +265,7 @@ priv fn draw_approval(mut c: Canvas, side: u64, since: f64) {
     if since >= 1.5 {
         let box = Region { x: FIGHTER_X[1 - side] - 74, y: 268, width: 148, height: 50 }
         c.panel(box, 0xffc9bd, 0xf0907f, DANGER)
-        c.shout(.Title, FIGHTER_X[1 - side], 264, "DECLINED", DANGER)
+        c.shout(.Title, FIGHTER_X[1 - side], 264, "NOT YET", DANGER)
     }
 }
 
@@ -289,7 +288,7 @@ pub fn draw_act_in_front(mut c: Canvas, scene: Scene, m: Moment, round: u64) {
     let since_point = m.since - act_point(act)
     if act.is_invoice { return draw_due(mut c, scene, act, m.since) }
     match act.stunt {
-        .RunawayButton => if since_point > 0.05 && since_point < 1.0 { c.shout(.Title, me + CHASE_DISTANCE * facing_of(act.side), 244, "MISSED!", WHITE) }
+        .RunawayButton => if since_point > 0.05 && since_point < 1.0 { c.shout(.Title, me + CHASE_DISTANCE * facing_of(act.side), 244, "ALMOST!", WHITE) }
         .LockedCheckout => {
             if m.since >= 1.5 { draw_door(mut c, act.side, m.since) }
             if m.since > 0.5 && m.since < 1.5 { c.shout(.Label, me, 262, "LOCKED!", DANGER) }
@@ -305,7 +304,7 @@ pub fn draw_act_in_front(mut c: Canvas, scene: Scene, m: Moment, round: u64) {
             if since_point >= 0.0 && since_point < 1.0 {
                 let there = FIGHTER_X[1 - act.side]
                 draw_shards(mut c, there, facing_of(act.side), 2, signature_color(BUILDER), act.amount, since_point)
-                draw_hit(mut c, there, "WRONG SIDE!", "-${context_text(engine.fighter(BUILDER), act.amount)}", signature_color(BUILDER), false, since_point)
+                draw_hit(mut c, there, "OTHER SIDE!", "-${context_text(engine.fighter(BUILDER), act.amount)}", signature_color(BUILDER), false, since_point)
             }
         }
         .QuoteForm => draw_quote(mut c, scene, act, scene.report.strikes[act.side].raw, m.since)

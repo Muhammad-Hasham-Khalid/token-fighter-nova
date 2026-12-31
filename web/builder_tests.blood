@@ -68,7 +68,7 @@ test "the last screen tells how she lost" {
     let draft = ending_of(stunt_scene(index_of(.Plain), 0, 1, .Nothing, 0.5), .Won(1))
     assert draft.ending_reason() == DRAFT_TITLE && draft.result_title() != "NOBODY WINS"
     let rejected = ending_of(stunt_scene(index_of(.Rejected), 0, 1, .Nothing, 90.0), .Won(1))
-    assert rejected.ending_reason() == "APP REJECTED"
+    assert rejected.ending_reason() == "APP SENT BACK"
     let mirror = ending_of(stunt_scene(index_of(.Rejected), 0, BUILDER, .Nothing, 90.0), .Draw)
     assert mirror.result_title() == "NOBODY WINS"
     assert MIRROR_TEXT == "Nobody wins. Two apps were installed."
