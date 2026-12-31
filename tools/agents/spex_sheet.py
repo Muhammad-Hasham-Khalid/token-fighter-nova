@@ -84,19 +84,57 @@ FACE_NEAR=[(152,52),(158,42),(178,41),(184,48),(190,56),(191,70),(188,80),(176,9
 FACE_WIDE=[(182,76),(190,63),(204,59),(217,62),(221,78),(225,82),(222,92),(218,98),(212,111),(203,115),(190,108),(181,98),(178,86)]
 JAW_NEAR=[(193,71),(190,79),(185,85),(178,89.5),(169,92),(161,88),(154,81)]
 JAW_WIDE=[(175,97),(178,103),(183,109),(192,114),(202,117),(209,115.5),(214,108),(218,98),(220,92)]
-INK_OF=dict(zip('#+dm5bcghirRo/',SKIN))
-# The rows of the eyes by hand, or brows and glasses run into one dark band. A dot keeps the pixel of the sheet.
-EYES={'near':(15,("...........mm5hhhhhhc","..........ghb##mhhm##","..........hhhhhhhhhh+",".........ddddddcdddd#+","........gmh/#hmhm/#m+","........hmhh5hmhmh5m.","........ghmmmmhghmmc.","........gghhhhgchhgb.")),
-      'wide':(14,("..........iiiiiiiiig","........m#mhiiiiiihmm",".......biih##miim##ig",".......hiiiiiiiiiiiih",".......#dddddd5dddddd",".......mi/#iimim/#im.",".......mii5iimhmi5im.","......hhimmmmihimmmh.","......ghiiiiihhgiiig."))}
+INK_OF=dict(zip('#+dm5bcghirRo/',SKIN)); INK_OF['y']=(201,150,47); INK_OF['Y']=(244,210,100)
+# The features by hand, traced from the sheet: brows, glasses, eyes, nose, lips. A dot keeps the pixel of the sheet.
+FEATURES={'near':(7,7,(
+"...mhhhhhhhhh..",
+"..5ghhhhhhhhhh.",
+".mgd##5hhhhhhh.",
+".ghhg###ghhhm##",
+"5hhhhhg##hh##mh",
+"#########h#####",
+"g#h/#5/h#m#/#5#",
+"g#h/d5gh#h#gdg#",
+"gmhhhhhh#hmhhhm",
+"ghmddddmhhhmddg",
+"hhhhhhhhhghhhg.",
+"hhhhhhhgchbhhg.",
+".hhhhhhhhhhhhc.",
+"..hhhhcrrRrrhg.",
+"...hhhhRooRRh..",
+"....hhhhRRRg...")),
+'wide':(4,8,(
+"...mg5iiiiiiiiii...",
+"..mgd##5iiiiiiiic..",
+"..giig###giiiim##..",
+".5iiiiig##ii###gi..",
+".########m#########",
+"ci#i/#5/i#m#/#5/#..",
+"ii#i/d5gi#i#/d5i#..",
+"gi#iiiiii#i#iiiim..",
+"giimiiiimmiimiimg..",
+"giiimdddmiiigmddg..",
+"iiiiiiiiiigiigiig..",
+".iiiiiiiiicibcii...",
+"..iiiigiiiiiiiig...",
+"...iiicrrrRrrrc....",
+"....iiiiRooRRi.....",
+".....iiiiRRRi......"))}
+HOOP={'near':((3,16,'y'),(3,17,'Y'),(4,18,'y'),(5,17,'y')),'wide':((1,19,'y'),(1,20,'Y'),(2,21,'y'),(3,20,'y'))}
+STRAND={'near':((22,13),(23,14),(24,15),(24,16),(24,17),(23,18),(23,19)),'wide':((22,6),(23,7),(23,8),(22,9),(21,19),(22,20),(22,21))}
+KIND={}
 def eyes(f,kind):
-    top,rows=EYES[kind]
+    left,top,rows=FEATURES[kind]
     for y,row in enumerate(rows):
         for x,c in enumerate(row):
-            if c!='.': f.putpixel((x+6,y+top),tuple(INK_OF[c])+(255,))
-    return f
+            if c!='.': f.putpixel((x+left+6,y+top+6),tuple(INK_OF[c])+(255,))
+    for x,y,c in HOOP[kind]: f.putpixel((x+6,y+6),INK_OF[c]+(255,))
+    KIND[id(f)]=STRAND[kind]; return f
 def neck(a,poly):
     """The neck is in the shadow of the chin."""
     k=((a[...,0]>120)&(a[...,0]-a[...,2]>40)&(a[...,1]>70)*area(a.shape,poly,.1).astype(bool))[...,None]; b=a.copy(); b[...,:3]=np.where(k,b[...,:3]*np.array([.66,.58,.56]),b[...,:3]); return b
+BIG=1.2      # her head against her body, so that the face has room for its details
+FW=3/BIG
 def face(a,poly,eye,jaw,thick):
     """Her face from the sheet, at the size of the game, made once. eye: the place that later goes to the eyes. Returns the picture and where the eyes are in it."""
     v=a[...,:3].max(-1); m=box((v<70)*255,ImageFilter.MaxFilter(3))/255*area(a.shape,poly,.1)      # frames and brows a little stronger
@@ -104,16 +142,21 @@ def face(a,poly,eye,jaw,thick):
     n=6; w,h=40,44; best=None
     for ox in(0,1/3,2/3):
         for oy in(0,1/3,2/3):
-            Y,X=np.mgrid[0:h*n,0:w*n].astype(float); X=((X+.5)/n-20-ox)*3+eye[0]-.5; Y=((Y+.5)/n-20-oy)*3+eye[1]-.5
+            Y,X=np.mgrid[0:h*n,0:w*n].astype(float); X=((X+.5)/n-20-ox)*FW+eye[0]-.5; Y=((Y+.5)/n-20-oy)*FW+eye[1]-.5
             o=sample(b,X,Y)[...,:3].reshape(h,n,w,n,3).mean((1,3)); k=sample(np.dstack([np.zeros(a.shape[:2]+(3,)),area(a.shape,poly,.1)*255]),X,Y)[...,3].reshape(h,n,w,n).mean((1,3))/255
             z=o[14:24,10:30].max(-1).std()
             if best is None or z>best[0]: best=(z,o,k,(ox,oy))
     _,o,k,off=best; o=np.clip((o-128)*1.15+138,0,255); P=lab(np.array(SKIN)); i=((lab(o)[:,:,None]-P)**2).sum(-1).argmin(-1)
     out=np.zeros((h,w,4),'uint8'); out[k>.5,:3]=np.array(SKIN)[i[k>.5]]; out[k>.5,3]=255; out=Image.fromarray(out,'RGBA'); d=ImageDraw.Draw(out)
     # the ink line around the jaw, without a gap, and thicker under the chin
-    q=[(round((x-eye[0])/3+20-off[0]),round((y-eye[1])/3+20-off[1])) for x,y in jaw]; d.line(q,fill=(9,9,15,255))
+    q=[(round((x-eye[0])/FW+20-off[0]),round((y-eye[1])/FW+20-off[1])) for x,y in jaw]; d.line(q,fill=(9,9,15,255))
     p=q[thick[0]:thick[1]]; d.line([(x,y+1) for x,y in p],fill=(9,9,15,255)); return out
-def wear(im,at,f): im.alpha_composite(f,(round(at[0])-20,round(at[1])-20)); return outline(im)
+def wear(im,at,f):
+    im.alpha_composite(f,(round(at[0])-20,round(at[1])-20)); im=outline(im)
+    for x,y in KIND[id(f)]:                 # loose hair, one pixel thin, over the outline
+        p=(round(at[0])-14+x,round(at[1])-14+y)
+        if im.getpixel(p)[3]==0: im.putpixel(p,(9,9,15,255))
+    return im
 def outline(im):
     a=np.asarray(im).copy(); s=a[...,3]>0; p=np.pad(s,1); near=(p[:-2,1:-1]|p[2:,1:-1]|p[1:-1,:-2]|p[1:-1,2:])&~s; a[near]=(9,9,15,255); return Image.fromarray(a,'RGBA')
 def clothes(a,top):
@@ -137,6 +180,13 @@ tq=recolour(tq,area(sh,[(244,248),(280,248),(280,312),(244,312)]),'black')
 NEAR=eyes(face(cut(1,0)[:,::-1],[(379-x,y) for x,y in FACE_NEAR],(379-172,64),[(379-x,y) for x,y in JAW_NEAR],(1,6)),'near')
 WIDE=eyes(face(gr0,FACE_WIDE,(203,85),JAW_WIDE,(1,6)),'wide')
 tq=tq[:,::-1]                       # x -> 379-x
+def bighead(a,cx,top=84,end=150):
+    """the head larger, without a seam: the growth fades out along the neck and the hair"""
+    h,w=a.shape[:2]; y=np.arange(-40,h,dtype=float); k=BIG-(BIG-1)*smooth(top,end,y); src=np.zeros_like(y); src[-1]=y[-1]
+    for i in range(len(y)-2,-1,-1): src[i]=src[i+1]-1/(BIG-(BIG-1)*smooth(top,end,src[i+1]))
+    q=src[40:][:,None]*np.ones((1,w)); k=BIG-(BIG-1)*smooth(top,end,q); X=np.arange(w)[None,:]
+    pad=40; a2=canvas(a,w,h+pad,0,pad); q2=np.vstack([src[:40][:,None]*np.ones((1,w)),q])+pad; k2=BIG-(BIG-1)*smooth(top,end,q2-pad)
+    return sample(a2,cx+(X-cx)/k2,q2),src
 # ---- the power punch, with the head of the pose that looks to the right
 pu=ink(clothes(neck(cut(0,1),[(120,102),(158,84),(162,116),(130,118)]),112),[(208,218),(270,218),(270,290),(208,290)]); gr=neck(cut(1,1),[(172,100),(183,110),(192,115),(204,118),(208,126),(172,126)]); gr[104:114,172:177,:3]=12; gr[82:92,219:225,3]=0; sp=pu.shape
 hair=area(sp,[(90,0),(245,0),(245,99),(236,98),(224,93),(212,90),(195,87),(182,92),(172,99),(160,97),(158,112),(150,113),(140,113),(133,110),(128,101),(116,102),(90,100)])
@@ -194,7 +244,7 @@ def pose(px=0,py=0,pelvis=0,chest=0,head=0,hair=0,flap=0,lx=0,ly=0,lheel=0,rx=0,
         T=Bone(HIP[s],hip,angle(hip,kn)-angle(HIP[s],KNEE[s])); S_=Bone(KNEE[s],T(KNEE[s]),angle(kn,ank)-angle(KNEE[s],ANKLE[s]))
         k=smooth(KNEE[s][1]-26,KNEE[s][1]+26,Y); f=smooth(ANKLE[s][1]-14,ANKLE[s][1]+10,Y)
         add(T,w*low*(1-k)); add(S_,w*low*k*(1-f)); add(F,w*low*k*f)
-    N=C(NECK); Hd=Bone(NECK,N,pelvis+chest*.35+head)
+    N=C(NECK); Hd=Bone(NECK,N,pelvis+chest*.35+head,BIG)
     hx,hy,hc=HEAD; far=1-smooth(40,128,hx); q=np.radians(hair*far); ax,ay=128,34; dx,dy=hx-ax,hy-ay
     hx2=ax+dx*np.cos(q)-dy*np.sin(q); hy2=ay+dx*np.sin(q)+dy*np.cos(q)
     B=(out[0],out[1],c); H_=(*Hd((hx2,hy2)),hc); g=Bone((112,140),C((112,140)),pelvis+chest+guard); G=(*g((FIST[0],FIST[1])),FIST[2])
@@ -249,7 +299,9 @@ att=[fr(punch_at(t)) for t in PT]
 # ---- standing: one still sprite from the sheet, moved by whole pixels, so that nothing flickers
 def place(p,feet,at): return (p[0]-at[0])/3+feet[0],(p[1]-at[1])/3+feet[1]
 W,H,F=240,210,(110,204); at=(379-215,552)
-still=np.asarray(wear(pixels(tq,1/3,W,H,F,at),place((379-172,64),F,at),NEAR))
+tall,src=bighead(tq,201)
+eye_y=np.interp(64,src,np.arange(-40,len(src)-40)); eye_x=201+(379-172-201)*BIG
+still=np.asarray(wear(pixels(tall,1/3,W,H,F,(at[0],at[1]+40)),place((eye_x,eye_y),F,at),NEAR))
 def standing(t):
     Y,X=np.mgrid[0:H,0:W].astype(float); w=2*np.pi*t
     hipy,shy,neck=F[1]-118,F[1]-150,F[1]-158
