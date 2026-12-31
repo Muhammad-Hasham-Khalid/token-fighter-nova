@@ -63,7 +63,7 @@ priv fn draw_banner(mut c: Canvas, since: f64) {
     c.rect(bar.x, bar.y, bar.width, bar.height, INK)
     c.rect(bar.x + 2, bar.y + 2, ((bar.width - 4).to_f64() * published_share(since)).to_i64(), bar.height - 4, if has_failed { DANGER } else { GUARD })
     let percent = (published_share(since) * 100.0).to_u64()
-    let status = if has_failed { "PUBLISH FAILED. Try again never." } else if since < PUBLISH_AT { "Ready to publish." } else { "Publishing your win: ${percent}%" }
+    let status = if has_failed { "Not today. Saved for next time." } else if since < PUBLISH_AT { "Ready to publish." } else { "Publishing your win: ${percent}%" }
     c.text_center(.Body, box.center(), box.y + 84, status, INK)
 }
 
@@ -77,7 +77,7 @@ pub fn draw_draft(mut c: Canvas, scene: Scene, clock: f64) {
             draw_bubble(mut c, FIGHTER_X[side], BUBBLE_BOTTOM + 34, engine.persona(scene.fighters[side]).win_line.to_owned())
         }
         if scene.report.is_draft[side] && since >= DRAFT_FALL && since < DRAFT_FALL + 1.0 {
-            draw_hit(mut c, FIGHTER_X[side], "HANDBAG!", "self-inflicted", signature_color(BUILDER), true, since - DRAFT_FALL)
+            draw_hit(mut c, FIGHTER_X[side], "OOPS!", "so close", signature_color(BUILDER), true, since - DRAFT_FALL)
         }
     }
 }

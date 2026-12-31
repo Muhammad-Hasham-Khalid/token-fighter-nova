@@ -142,7 +142,7 @@ export const FIGHTER_SOUNDS = Object.freeze([
     bigHit: [clip("teleport_01", 0.6, 0.6), clip("spell_01", 0.6, 0.6), clip("item_gem_04", 0.4, 1.5, 0.15), noise("lowpass", 900, 150, 0.5, 0.5)],
     motif: [0, 4, 9, 7, 12],
   },
-  { // Shelly Cartwrong, the builder: a tote full of loose things, dragged over the street. Every sentence goes up, like a question.
+  { // Shelly, the builder: a tote full of loose things, dragged over the street. Every sentence goes up, like a question.
     voice: { waveform: "square", pitch: 392, syllables: [0, 4, 2, 7, 11], length: 0.055, gap: 0.065 },
     step: { rate: 0.8, volume: 0.45 },
     charge: [clip("cloth1", 0.5, 0.6), clip("wood_squeak_01", 0.35, 1.2, 0.4), clip("item_gem_04", 0.25, 1.6, 0.8), clip("cloth1", 0.45, 0.8, 1.1), clip("spring_03", 0.25, 1.8, 1.4)],

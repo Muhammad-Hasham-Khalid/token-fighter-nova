@@ -39,8 +39,8 @@ Esc goes back to the title. Taps and clicks work too, except with two players.
 
 ## The fighter who never wins
 
-Shelly Cartwrong is a parody of careless AI agents that build online stores. She says yes to everything, ships at once and tests
-nothing. She has the least health and the lowest index, she is open from level 1, and she cannot win, also
+Shelly is a friendly parody of eager AI agents that build online stores. She says yes to everything, starts at once,
+and her plans go a little wrong. She has the least health and the lowest index, she is open from level 1, and she cannot win, also
 when a person plays her:
 
 - A hit of hers that should knock the other fighter out leaves it at the smallest health. The win is saved as a
@@ -50,9 +50,9 @@ when a person plays her:
 - Her skill, Live Edit, swings the tote back into her own face for half of each hit that lands.
 
 Only she gets the prompts in `engine/data/builder-cards.json`, and she gets no others. Most of them are stunts,
-which happen before the attacks and take the place of her hit: a payment app that gets her rejected at any
-health, a button that runs away, damage on Net 30 terms. The others are ordinary prompts with a bad result:
-abandoned carts, quote requests, a stock count that is now wrong in two places.
+which happen before the attacks and take the place of her hit: a payment app that is turned down and ends her match at any
+health, a button that runs away, damage on Net 30 terms. The others are ordinary prompts with a small surprise at the end:
+abandoned carts, quote requests, a stock count that almost agrees.
 Her rules are in `engine/builder.blood`, and `engine/builder_tests.blood` proves over many seeds that she never
 wins.
 
@@ -91,7 +91,7 @@ of real answers.
 | `python3 scripts/balance.py [matches]` | Plays every pair of fighters and reports win rates. `--tune` adjusts health. Shelly is left out of both, because she never wins. |
 | `scripts/build.sh` | Builds the site into `dist/`. Commit the result. |
 | `uv run -q tools/bake_art.py` | Packs `art/` into `web/public/atlas.png`. Needed only when the art changes. |
-| `uv run -q tools/agents/draw_agents.py` | Draws the sprites of Shelly Cartwrong and Spex in `art/`. Run `tools/bake_art.py` after it. |
+| `uv run -q tools/agents/draw_agents.py` | Draws the sprites of Shelly and Spex in `art/`. Run `tools/bake_art.py` after it. |
 | `uv run -q tools/draw_props.py` | Draws the props of Shelly's stunts in `art/`. Run `tools/bake_art.py` after it. |
 | `uv run -q tools/bake_sounds.py` | Packs `art/sounds/` and `art/ambience/` into the two mp3 files in `web/public/`. Needs `ffmpeg`, and only when the sounds change. |
 | `uv run -q tools/train_judge.py` | Learns to read typed prompts again, after a change in `engine/data/`. Never add the check prompts to the ones it learns from. |
@@ -102,7 +102,7 @@ The build needs LLVM's `wasm-ld`. It finds the one from a Rust toolchain, or use
 
 `NAME_MODE=real scripts/build.sh` puts a site with real model names in `dist-real/`. It is for private
 use only, so git ignores that folder. See it with `npx wrangler dev --assets dist-real`. It needs `engine/data/real-names.json`, which git ignores: one JSON object with
-each `stageName` as a key and the real name as its value. Shelly Cartwrong and Spex are not models, so they keep their names there and are not in that file.
+each `stageName` as a key and the real name as its value. Shelly and Spex are not models, so they keep their names there and are not in that file.
 
 ## Putting it online
 

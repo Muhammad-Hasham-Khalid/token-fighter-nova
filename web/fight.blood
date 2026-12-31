@@ -129,19 +129,19 @@ priv fn draw_strike(mut c: Canvas, scene: Scene, side: u64, moment: f64) {
 /// The name of a stunt, as short as a sign on a wall.
 priv fn stunt_note(stunt: engine.Stunt) -> str {
     match stunt {
-        .Rejected => "APP REJECTED"
+        .Rejected => "APP SENT BACK"
         .RunawayButton => "THE BUTTON GOT AWAY"
-        .LockedCheckout => "CHECKOUT FELL ON HER"
+        .LockedCheckout => "THE DOOR SWUNG BACK"
         .NetThirty => "THE HIT ARRIVES IN ${engine.INVOICE_ROUNDS} ROUNDS"
-        .PriceLeak => "ALL PRICES LEAKED"
-        .Import => "BURIED FOR A ROUND"
+        .PriceLeak => "A DEAL FOR HER RIVAL"
+        .Import => "UNPACKING FOR A ROUND"
         .MinimumOrder => "${engine.ORDER_HITS} VERY SMALL HITS"
-        .UnsentEmail => "NOTHING WAS SENT"
-        .DeletedStore => "THE STORE IS GONE"
+        .UnsentEmail => "THE MAIL IS ON ITS WAY"
+        .DeletedStore => "THE STORE IS BACK SOON"
         .StackedDiscounts => "100% OFF HER HIT"
-        .MovedStore => "SHE HIT HERSELF"
-        .QuoteForm => "NEGOTIATED DOWN TO NOTHING"
-        _ => "APPROVAL DECLINED"
+        .MovedStore => "THE WRONG SIDE"
+        .QuoteForm => "NEGOTIATED DOWN A LOT"
+        _ => "NO APPROVAL YET"
     }
 }
 
@@ -149,8 +149,8 @@ priv fn stunt_note(stunt: engine.Stunt) -> str {
 priv fn effect_note(report: engine.RoundReport, side: u64) -> str {
     let mine = report.strikes[side]
     let theirs = report.strikes[1 - side]
-    if mine.is_buried { return "BURIED: TURN LOST" }
-    if mine.stunt.replaces_hit() { return if report.is_cut_short && mine.stunt != .Rejected { "HER LAST STUNT" } else { stunt_note(mine.stunt) } }
+    if mine.is_buried { return "UNPACKING: TURN LOST" }
+    if mine.stunt.replaces_hit() { return if report.is_cut_short && mine.stunt != .Rejected { "ONE LAST PLAN" } else { stunt_note(mine.stunt) } }
     match mine.kind {
         .Nothing => return "RESTED: +${engine.REST_ENERGY} ENERGY"
         .Guard => return if theirs.kind == .Prompt { "GUARD HELD OFF A PART" } else { "NOTHING TO BLOCK" }
