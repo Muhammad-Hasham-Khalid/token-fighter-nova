@@ -1,4 +1,4 @@
-/// Experience, levels and unlocks. An unlock gives a new fighter, never a stronger one.
+/// Experience and levels. A level opens nothing and makes nobody stronger.
 namespace engine
 
 const WIN_XP: f64 = 100.0
@@ -29,5 +29,3 @@ pub fn match_xp(outcome: Outcome, level: Level) -> u64 {
     }
     (base * factor).to_u64()
 }
-
-pub fn is_unlocked(id: u64, xp: u64) -> bool { id < FIGHTER_COUNT && fighter(id).unlock <= level_at(xp) }

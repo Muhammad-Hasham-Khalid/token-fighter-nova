@@ -293,7 +293,6 @@ priv fn Game.draw_show(g: Game, mut c: Canvas, scene: Scene) {
     if clock < scene.fight_seconds() { for side in 0u64..2 { draw_words(mut c, scene, side, clock) } }
     draw_toast(mut c, scene, clock)
     g.draw_clock(mut c)
-    for side in 0u64..2 { g.draw_rejection(mut c, scene, side, clock) }
     draw_draft(mut c, scene, clock)
     draw_awakening(mut c, scene, clock)
 }

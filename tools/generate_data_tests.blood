@@ -3,7 +3,7 @@ namespace tools.generate_data
 priv fn sample_fighter() -> FighterRow {
     FighterRow {
         stageName: "Stage 1", hp: 87.0, contextK: 1000.0, index: 26.0,
-        kiloTokens: 40.7, price: 0.5, unlock: 1, house: "", title: "", skill: "Volta",
+        kiloTokens: 40.7, price: 0.5, house: "", title: "", skill: "Volta",
         skillName: "", skillText: "", intro: "", shortLine: "", longLine: "", guardLine: "", restLine: "", winLine: "", loseLine: "",
     }
 }

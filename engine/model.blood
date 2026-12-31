@@ -32,8 +32,6 @@ pub struct Fighter {
     pub index: f64
     pub kilo_tokens: f64
     pub price: f64
-    /// The player level that unlocks this fighter.
-    pub unlock: u64
     pub skill: Skill
 }
 

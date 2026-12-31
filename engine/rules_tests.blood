@@ -1,7 +1,7 @@
 namespace engine
 
 priv fn rival(skill: Skill) -> Fighter {
-    Fighter { name: "rival", hp: 100.0, context: 1000.0, index: 61.0, kilo_tokens: 47.0, price: 7.3, unlock: 1, skill }
+    Fighter { name: "rival", hp: 100.0, context: 1000.0, index: 61.0, kilo_tokens: 47.0, price: 7.3, skill }
 }
 
 priv fn acts(kind: Kind, tokens: f64) -> Attack {

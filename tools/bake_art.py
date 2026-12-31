@@ -75,7 +75,7 @@ MORE_ATTACKS = [
 # The props of the builder and of Spex, and how many frames each one has. The names become constants. The second half
 # of the button and the door is for a builder who looks to the left.
 PROPS = [
-    ("builder/stamp", 1), ("builder/rejected", 1), ("builder/button", 10), ("builder/door", 10), ("builder/carton", 1),
+    ("builder/button", 10), ("builder/door", 10), ("builder/carton", 1),
     ("builder/envelope", 2), ("spex/fax", 1), ("spex/page", 1),
 ]
 # The order of the Font enum in web/font.blood.

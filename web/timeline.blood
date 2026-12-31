@@ -247,7 +247,7 @@ pub fn Scene.cues(s: Scene) -> Vec<Cue> {
     if s.has_draft() { for cue in draft_cues() { cues.push(Cue { at: cue.at + s.finale_at(), ..cue }) } }
     for side in 0u64..2 {
         let fighter = s.fighters[side]
-        if s.hp_after[side] <= 0.0 && !s.is_rejected(side) {
+        if s.hp_after[side] <= 0.0 {
             let at = s.falls_at(side) ?? s.impact_at()
             cues.push(Cue { at: at + 0.25, sound: .Knockout, fighter })
             if fighter == BUILDER {

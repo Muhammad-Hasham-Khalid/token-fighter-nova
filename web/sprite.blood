@@ -33,8 +33,6 @@ pub struct Sprite {
     pub flash: u32
     /// How far the red and blue ghosts of a wrong answer are from the fighter.
     pub glitch: i64
-    /// 0 to FULL: how much of the fighter is hidden in the dark.
-    pub darkness: u32
     /// How far the fighter is above its shadow, and how many degrees it is turned.
     pub lift: i64
     pub turn: f64
@@ -83,7 +81,7 @@ pub fn Action.is_attack(a: Action) -> bool { a == .First || a == .Finisher || a.
 pub fn Sprite.standing(fighter: u64, x: i64, y: i64, facing: i64, clock: f64) -> Sprite {
     Sprite {
         fighter, x, y, facing, action: .Idle, clock, scale: FIGHTER_SCALES[fighter],
-        is_alternate: false, aura: .None, flash: 0, glitch: 0, darkness: 0, lift: 0, turn: 0.0,
+        is_alternate: false, aura: .None, flash: 0, glitch: 0, lift: 0, turn: 0.0,
     }
 }
 
@@ -144,18 +142,16 @@ priv fn Sprite.draw_aura(s: Sprite, mut c: Canvas, color: u32, look: Look) {
 
 /// The color that lies over the whole fighter, and how much of it.
 priv fn Sprite.cover(s: Sprite) -> (u32, u32) {
-    if s.darkness > 0 { return (INK, s.darkness) }
     if s.flash > 0 { return (WHITE, s.flash) }
     (SKY, if s.is_alternate { 110 } else { 0 })
 }
 
 pub fn Sprite.draw(s: Sprite, mut c: Canvas) {
-    if s.darkness == 0 { c.ellipse(s.x, s.y + 1, 17 * s.scale, 3 * s.scale, INK, 120) }
+    c.ellipse(s.x, s.y + 1, 17 * s.scale, 3 * s.scale, INK, 120)
     let look = Look { is_flipped: s.facing < 0, ..Look.plain(s.scale) }
     if s.aura is .Some(color) { s.draw_aura(mut c, color, look) }
     if s.fighter == TWINS {
-        let is_covered = s.darkness > 0 || s.flash > 0
-        let cover: (u32, u32) = if is_covered { s.cover() } else { (TWIN, 110) }
+        let cover: (u32, u32) = if s.flash > 0 { s.cover() } else { (TWIN, 110) }
         let twin = Sprite { clock: s.clock - TWIN_DELAY, ..s }
         twin.draw_frame(mut c, -TWIN_STEP * s.facing, -8, Look { tint: cover.0, tint_amount: cover.1, ..look })
     }
