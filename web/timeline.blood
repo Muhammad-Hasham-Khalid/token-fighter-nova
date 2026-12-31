@@ -27,9 +27,11 @@ const CUT_TAIL_SECONDS: f64 = 2.0
 const BREATH_SECONDS: f64 = 0.5
 /// Live Edit: the tote needs this long to swing on into her own face.
 pub const RECOIL_DELAY: f64 = 0.3
-/// Seconds after her fall: the tote closes, and the SOLD OUT tag lands on it.
-const ZIP_AT: f64 = 0.77
-const TAG_AT: f64 = 1.22
+/// Seconds after her fall: the tote lands on her head, and the SOLD OUT tag on both.
+const TOTE_AT: f64 = 1.0
+const TAG_AT: f64 = 1.23
+/// A long move gets its extra time from here to its hit, so the clock of the attacks runs slower.
+const SLOW_FROM: f64 = CLASH_AT + 0.2
 
 /// A finished round with all that the picture needs.
 @derive(Copy)
@@ -79,8 +81,35 @@ pub fn Scene.goes_through(s: Scene, side: u64) -> bool {
     s.is_attacking(side) && (!s.is_clash() || s.report.strikes[side].damage > 0.0)
 }
 
+/// A number that is the same in each replay of the round, to choose a move with.
+priv fn Scene.draw_of(s: Scene, side: u64) -> u64 { s.report.strikes[side].tokens.to_u64() }
+
+/// The time that the longest move of this round needs on top.
+priv fn Scene.slow_seconds(s: Scene) -> f64 {
+    let most = 0.0
+    for side in 0u64..2 { if s.goes_through(side) { most = std.f64.max(most, extra_seconds(s.last_move(side))) } }
+    most
+}
+
+/// From the clock of the attacks to the same clock as if every move were short.
+pub fn Scene.slowed(s: Scene, clock: f64) -> f64 {
+    let extra = s.slow_seconds()
+    if clock <= SLOW_FROM || extra == 0.0 { return clock }
+    let span = IMPACT_AT - SLOW_FROM
+    if clock >= IMPACT_AT + extra { return clock - extra }
+    SLOW_FROM + (clock - SLOW_FROM) * span / (span + extra)
+}
+
+/// The other way round, and with the time of the acts: when something of the attacks is on the screen.
+priv fn Scene.shown_at(s: Scene, clock: f64) -> f64 {
+    let extra = s.slow_seconds()
+    let span = IMPACT_AT - SLOW_FROM
+    let passed = std.f64.clamp((clock - SLOW_FROM) / span, 0.0, 1.0)
+    clock + passed * extra + s.acts_seconds()
+}
+
 /// The moment of the last hit.
-pub fn Scene.impact_at(s: Scene) -> f64 { IMPACT_AT + s.acts_seconds() }
+pub fn Scene.impact_at(s: Scene) -> f64 { s.shown_at(IMPACT_AT) }
 
 /// The moment after which nothing about the round is a secret anymore.
 pub fn Scene.judged_at(s: Scene) -> f64 {
@@ -148,9 +177,13 @@ pub fn is_long(strike: engine.Strike) -> bool { strike.tokens >= engine.LONG_ANS
 /// True when `side` lands two moves on a target that does not strike back.
 pub fn Scene.is_combo(s: Scene, side: u64) -> bool { s.is_attacking(side) && !s.is_clash() && is_long(s.report.strikes[side]) }
 
+/// The first of two moves, or the only one.
+pub fn Scene.first_move(s: Scene, side: u64) -> Action { opening_move(s.fighters[side], s.draw_of(side)) }
+
 /// The move that does the damage.
 pub fn Scene.last_move(s: Scene, side: u64) -> Action {
-    if s.is_clash() || s.is_combo(side) { .Finisher } else { .First }
+    if !s.is_clash() && !s.is_combo(side) { return s.first_move(side) }
+    closing_move(s.fighters[side], s.draw_of(side), s.report.strikes[1 - side].kind == .Guard)
 }
 
 pub fn hit_sound(damage: f64) -> Sound {
@@ -188,6 +221,12 @@ priv fn Scene.attack_cues(s: Scene, side: u64) -> Vec<Cue> {
     if s.report.strikes[1 - side].kind == .Guard { cues.push(Cue { at: IMPACT_AT, sound: .Block, fighter }) }
     cues.push(Cue { at: IMPACT_AT + 0.02, sound: hit_sound(strike.damage), fighter })
     if strike.damage >= BIG_HIT { cues.push(Cue { at: IMPACT_AT + 0.15, sound: .Cheer, fighter: 0 }) }
+    match s.last_move(side) {
+        .DoubleStrike => cues.push(Cue { at: IMPACT_AT - 0.28, sound: .Hit, fighter })
+        .CableFlip => { cues.push(say(IMPACT_AT - 0.31, .Zip)); cues.push(say(IMPACT_AT - 0.17, .Boing)) }
+        .FaxThrow => { cues.push(say(IMPACT_AT - 0.3, .Lock)); cues.push(say(IMPACT_AT + 0.04, .Stamp)) }
+        _ => {}
+    }
     if strike.recoil > 0.0 { cues.push(Cue { at: IMPACT_AT + RECOIL_DELAY, sound: .Boing, fighter: 0 }) }
     cues
 }
@@ -197,10 +236,10 @@ pub fn Scene.cues(s: Scene) -> Vec<Cue> {
     let cues = s.opening_cues(0)
     for cue in s.opening_cues(1) { cues.push(cue) }
     for side in 0u64..2 {
-        for cue in s.attack_cues(side) { cues.push(Cue { at: cue.at + s.acts_seconds(), ..cue }) }
+        for cue in s.attack_cues(side) { cues.push(Cue { at: s.shown_at(cue.at), ..cue }) }
     }
     if s.has_answer(0) || s.has_answer(1) { cues.push(Cue { at: REVEAL_SECONDS, sound: .Count, fighter: 0 }) }
-    if s.is_clash() { cues.push(Cue { at: CLASH_AT + s.acts_seconds(), sound: .Clash, fighter: 0 }) }
+    if s.is_clash() { cues.push(Cue { at: s.shown_at(CLASH_AT), sound: .Clash, fighter: 0 }) }
     for i in 0..s.report.act_count {
         let act = s.report.acts[i]
         for cue in act_cues(act, s.fighters[act.side], s.fighters[1 - act.side]) { cues.push(Cue { at: cue.at + s.act_start(i), ..cue }) }
@@ -212,7 +251,7 @@ pub fn Scene.cues(s: Scene) -> Vec<Cue> {
             let at = s.falls_at(side) ?? s.impact_at()
             cues.push(Cue { at: at + 0.25, sound: .Knockout, fighter })
             if fighter == BUILDER {
-                cues.push(Cue { at: at + ZIP_AT, sound: .Zip, fighter: 0 })
+                cues.push(Cue { at: at + TOTE_AT, sound: .Pow, fighter: 0 })
                 cues.push(Cue { at: at + TAG_AT, sound: .Stamp, fighter: 0 })
             }
         }

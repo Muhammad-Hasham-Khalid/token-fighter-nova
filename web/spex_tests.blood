@@ -1,0 +1,69 @@
+/// The show of Spex: her nine attacks, the hold with the cable and the fax machine.
+namespace web
+
+/// A round in which Spex on `side` sends a prompt with many tokens and the other fighter does `answer`.
+priv fn spex_scene(seed: u64, side: u64, answer: engine.Pick) -> Scene {
+    let fighters: [u64; 2] = if side == 0 { [SPEX, 1] } else { [1, SPEX] }
+    let before = engine.Match.new(seed, fighters)
+    for i in 0u64..2 { before.sides[i].energy = engine.MAX_ENERGY }
+    let after = before
+    let picks: [engine.Pick; 2] = if side == 0 { [.Slot(seed % 5), answer] } else { [answer, .Slot(seed % 5)] }
+    let report = after.resolve(picks)
+    Scene.new(before, report, after)
+}
+
+test "all nine attacks of Spex land, each in the frame that hits" {
+    let seen: Vec<Action> = []
+    for seed in 0u64..200 {
+        for answer in [engine.Pick.Nothing, engine.Pick.Slot(0), engine.Pick.Guard] {
+            let scene = spex_scene(seed, seed % 2, answer)
+            let side = seed % 2
+            if scene.goes_through(side) {
+                let stance = scene.stance(side, scene.impact_at())
+                assert stance.action == scene.last_move(side) && std.f64.abs(stance.clock) < 0.000001
+                if !seen.contains(stance.action) { seen.push(stance.action) }
+            }
+        }
+    }
+    assert seen.len() == 9
+}
+
+test "whoever is in the cable gets all the way round, lands on the floor and stands up again at home" {
+    let flips: u64 = 0
+    for seed in 0u64..200 {
+        let side = seed % 2
+        let scene = spex_scene(seed, side, .Slot(0))
+        if !scene.goes_through(side) || scene.last_move(side) != .CableFlip { continue }
+        flips += 1
+        let foe = 1 - side
+        assert scene.hold_on(side, IMPACT_AT).is_none() && scene.hold_on(foe, CLASH_AT).is_none()
+        let .Some(slam) = scene.hold_on(foe, IMPACT_AT) else { assert false; return }
+        assert std.f64.abs(slam.turn) == 270.0 && slam.lift < 0
+        let highest: i64 = 0
+        for step in 0u64..100 {
+            if scene.hold_on(foe, IMPACT_AT - 0.5 + step.to_f64() * 0.005) is .Some(held) { highest = std.num.max(highest, held.lift) }
+        }
+        assert highest > 90
+        assert scene.hold_on(foe, IMPACT_AT + 1.0).is_none()
+        assert scene.stance(foe, scene.fight_seconds()).x == FIGHTER_X[foe]
+    }
+    assert flips > 5
+}
+
+test "nobody is flipped over from behind a guard" {
+    for draw in 0u64..60 { assert closing_move(SPEX, draw, true) != .CableFlip }
+}
+
+test "a long move only makes the time before its hit longer" {
+    for seed in 0u64..60 {
+        let scene = spex_scene(seed, 0, .Slot(0))
+        assert scene.fight_clock(scene.impact_at()) - IMPACT_AT < 0.000001
+        let last = 0.0
+        for frame in 0u64..500 {
+            let clock = scene.fight_clock(frame.to_f64() / 60.0)
+            assert clock >= last && clock - last < 0.017
+            last = clock
+        }
+        for cue in scene.cues() { assert cue.at >= 0.0 && cue.at <= scene.seconds() }
+    }
+}

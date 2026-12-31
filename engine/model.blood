@@ -6,18 +6,21 @@ namespace engine
 pub enum Skill {
     FiveSevenFive, Eclipse, OpenSource, SolidGround, SmallButMighty, SolarFlare
     Volta, LongDecode, LongHaul, Masterwork, PersistentMode, EpicSaga, LiveEdit
+    /// No effect.
+    AllByHand
 }
 
 /// What goes wrong when the builder answers one of her own prompts. The rules are in builder.blood.
-/// None is any other prompt, and Plain is one of hers that just hits.
+/// None is any other prompt, and Plain is one of hers that just hits. Solved is a prompt of Spex, who is
+/// good at her job, so it just hits too.
 @derive(Copy, Eq, Show)
 pub enum Stunt {
     None, Plain, Rejected, RunawayButton, LockedCheckout, NetThirty, PriceLeak, Import, MinimumOrder, UnsentEmail
-    DeletedStore, StackedDiscounts, MovedStore, QuoteForm, Approval
+    DeletedStore, StackedDiscounts, MovedStore, QuoteForm, Approval, Solved
 }
 
 /// True when a stunt takes the place of the hit.
-pub fn Stunt.replaces_hit(s: Stunt) -> bool { s != .None && s != .Plain }
+pub fn Stunt.replaces_hit(s: Stunt) -> bool { s != .None && s != .Plain && s != .Solved }
 
 @derive(Copy)
 pub struct Fighter {
@@ -130,12 +133,12 @@ pub fn Judged.prompt(judged: Judged) -> Prompt { Prompt { template: WRITTEN, var
 
 pub fn Prompt.is_written(p: Prompt) -> bool { p.template == WRITTEN }
 
-/// Whether the prompt is one that only the builder gets.
+/// Whether the prompt is one that only one fighter gets: the builder or Spex.
 pub fn Prompt.is_own(p: Prompt) -> bool { !p.is_written() && p.template >= TEMPLATE_COUNT }
 
 pub fn Prompt.stunt(p: Prompt) -> Stunt { if p.is_own() { own_stunt(p.template - TEMPLATE_COUNT) } else { .None } }
 
-/// How the screen says what became of a prompt of the builder.
+/// How the screen says what became of a prompt that only one fighter gets.
 pub fn Prompt.result(p: Prompt) -> str { if p.is_own() { own_result(p.template - TEMPLATE_COUNT).to_owned() } else { "" } }
 
 priv fn Prompt.written_card(p: Prompt) -> Card {

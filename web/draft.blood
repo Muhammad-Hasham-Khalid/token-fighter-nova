@@ -19,8 +19,8 @@ priv fn banner_region() -> Region { Region { x: 226, y: 88, width: 508, height: 
 /// She stands and celebrates, then swings once too often.
 pub fn Scene.draft_stance(s: Scene, side: u64, since: f64) -> Stance {
     let since_hit = since - DRAFT_FALL
-    let is_swinging = s.report.is_draft[side] && since_hit >= -swing_seconds(BUILDER, .Finisher)
-    Stance { action: if is_swinging { .Finisher } else { .Idle }, clock: since_hit, x: FIGHTER_X[side], facing: facing_of(side) }
+    let is_swinging = s.report.is_draft[side] && since_hit >= -swing_seconds(BUILDER, .OwnGoal)
+    Stance { action: if is_swinging { .OwnGoal } else { .Idle }, clock: since_hit, x: FIGHTER_X[side], facing: facing_of(side) }
 }
 
 pub fn draft_cues() -> Vec<Cue> {

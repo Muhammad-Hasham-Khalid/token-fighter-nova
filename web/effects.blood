@@ -12,6 +12,10 @@ const SHAKE_SECONDS: f64 = 0.35
 const SHARD_SECONDS: f64 = 0.55
 const ARROW_SECONDS: f64 = 0.14
 const ARROW_SCALE: i64 = 4
+/// On the slowed clock of the attacks, so it takes three times as long.
+const FAX_SECONDS: f64 = 0.06
+const FAX_FALLS: f64 = 0.22
+const FAX_STAYS: f64 = 1.5
 const GROUND: f64 = 1200.0
 
 /// A speech bubble with its tail at `x`, above the fighter.
@@ -89,6 +93,37 @@ pub fn draw_arrow(mut c: Canvas, from: i64, to: i64, facing: i64, since_hit: f64
     let width = ARROW[2] * ARROW_SCALE
     let look = Look { is_flipped: facing < 0, ..Look.plain(ARROW_SCALE) }
     c.picture(ARROW, if facing > 0 { tip - width } else { tip }, HIT_Y - 8, look)
+}
+
+/// The fax machine on its way, and then on the floor with its pages around it.
+pub fn draw_fax(mut c: Canvas, from: i64, to: i64, facing: i64, since_hit: f64) {
+    if since_hit < -FAX_SECONDS || since_hit >= FAX_STAYS { return }
+    let start = (from + 108 * facing).to_f64()
+    let way = std.f64.clamp(1.0 + since_hit / FAX_SECONDS, 0.0, 1.0)
+    let fall = std.f64.clamp(since_hit / FAX_FALLS, 0.0, 1.0)
+    let hit_x = (to - 30 * facing).to_f64()
+    let x = std.f64.lerp(start, hit_x, way) - 46.0 * fall * facing.to_f64()
+    let flown = 300.0 - std.f64.sin(way * std.f64.PI) * 34.0 + way * 30.0
+    let y = std.f64.lerp(flown, (FLOOR_Y - 12).to_f64(), fall * fall)
+    let turn = (way * 200.0 + fall * 160.0) * facing.to_f64()
+    let opacity = amount((FAX_STAYS - since_hit) / 0.2)
+    for i in 0u64..6 {
+        // The pages come out on the way and take their time to get down.
+        let share = scatter(i + 11) * 0.9
+        let since = since_hit + FAX_SECONDS * (1.0 - share)
+        if since >= 0.0 {
+            let page_x = std.f64.lerp(start, hit_x, share) + std.f64.sin(since * 7.0 + i.to_f64()) * 12.0
+            let page_y = std.f64.min(290.0 - since * 60.0 + since * since * 260.0 + scatter(i) * 30.0, (FLOOR_Y - 4).to_f64())
+            draw_flying(mut c, PAGE[0], page_x.to_i64(), page_y.to_i64(), facing, if page_y < 450.0 { since * 200.0 } else { 90.0 }, opacity)
+        }
+    }
+    draw_flying(mut c, FAX[0], x.to_i64(), y.to_i64(), facing, turn, opacity)
+}
+
+/// A small picture around its middle, turned.
+priv fn draw_flying(mut c: Canvas, part: [i64; 4], x: i64, y: i64, facing: i64, turn: f64, opacity: u32) {
+    let look = Look { is_flipped: facing < 0, opacity, ..Look.plain(2) }
+    c.turned_picture(part, x - part[2], y - part[3], look, [x, y], turn)
 }
 
 pub fn draw_event(mut c: Canvas, x: i64, word: str) { c.shout(.Label, x, EVENT_Y, word, GOLD) }

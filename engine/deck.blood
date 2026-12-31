@@ -1,5 +1,5 @@
 /// The random prompts of each side. A side never sees a template again before it has seen all others.
-/// The builder has a deck of her own, and everyone else shares one.
+/// The builder and Spex have decks of their own, and everyone else shares one.
 namespace engine
 
 const BAG_STREAM: u64 = 16
@@ -20,8 +20,15 @@ pub struct Deck { pub first: u64, pub count: u64 }
 
 pub const SHARED_DECK: Deck = Deck { first: 0, count: TEMPLATE_COUNT }
 pub const OWN_DECK: Deck = Deck { first: TEMPLATE_COUNT, count: OWN_TEMPLATE_COUNT }
+pub const SPEX_DECK: Deck = Deck { first: TEMPLATE_COUNT + OWN_TEMPLATE_COUNT, count: SPEX_TEMPLATE_COUNT }
 
-pub fn deck_of(id: u64) -> Deck { if never_wins(id) { OWN_DECK } else { SHARED_DECK } }
+pub fn deck_of(id: u64) -> Deck {
+    match fighter(id).skill {
+        .LiveEdit => OWN_DECK
+        .AllByHand => SPEX_DECK
+        _ => SHARED_DECK
+    }
+}
 
 /// All templates of a deck in random order.
 priv fn shuffled_bag(deck: Deck, seed: u64, side: u64, bag: u64) -> Vec<u64> {

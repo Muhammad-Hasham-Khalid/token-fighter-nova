@@ -12,6 +12,9 @@ priv fn builder() -> u64 {
     FIGHTER_COUNT
 }
 
+/// Everyone but the builder, going round.
+priv fn rival_at(number: u64) -> u64 { (builder() + 1 + number % (FIGHTER_COUNT - 1)) % FIGHTER_COUNT }
+
 /// Both sides with the builder in `seat`, against `foe`.
 priv fn seats(seat: u64, foe: u64) -> [u64; 2] { if seat == 0 { [builder(), foe] } else { [foe, builder()] } }
 
@@ -60,7 +63,7 @@ test "she never wins against any fighter, at any level of either side, from both
 test "she never wins with typed prompts either, also when her opponent does nothing at all" {
     for seed in 0u64..240 {
         let seat = seed % 2
-        let m = Match.new(seed, seats(seat, seed % (FIGHTER_COUNT - 1)))
+        let m = Match.new(seed, seats(seat, rival_at(seed)))
         let level = LEVELS[seed % 3]
         while m.outcome == .Playing {
             m.write(seat, judge(STRONG_WORDS[m.round % 4]))
@@ -77,7 +80,7 @@ test "she never wins with typed prompts either, also when her opponent does noth
 test "no pick can win for her, with any luck, when one more hit would do it" (seed: u64) {
     for seat in 0u64..2 {
         for number in 0u64..200 {
-            let m = Match.new(seed + number, seats(seat, number % (FIGHTER_COUNT - 1)))
+            let m = Match.new(seed + number, seats(seat, rival_at(number)))
             m.write(seat, judge(STRONG_WORDS[number % 4]))
             m.sides[1 - seat].hp = 0.4
             for side in 0..2 { m.sides[side].energy = MAX_ENERGY }
@@ -155,7 +158,11 @@ test "the same seed gives the same match with her in it" {
 test "her prompts reach nobody else, and she gets no others" {
     for seed in 0u64..30 {
         for id in 0..FIGHTER_COUNT {
-            for number in 0u64..60 { assert prompt_at(deck_of(id), seed, id % 2, number).is_own() == never_wins(id) }
+            for number in 0u64..60 {
+                let template = prompt_at(deck_of(id), seed, id % 2, number).template
+                let is_hers = template >= OWN_DECK.first && template < OWN_DECK.first + OWN_DECK.count
+                assert is_hers == never_wins(id)
+            }
         }
     }
 }

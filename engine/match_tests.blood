@@ -33,7 +33,7 @@ test "the same seed and the same picks give the same match" (seed: u64) {
 /// Every prompt that can drop.
 priv fn all_prompts() -> Vec<Prompt> {
     let prompts: Vec<Prompt> = []
-    for id in 0..TEMPLATE_COUNT + OWN_TEMPLATE_COUNT {
+    for id in 0..TEMPLATE_COUNT + OWN_TEMPLATE_COUNT + SPEX_TEMPLATE_COUNT {
         for variant in 0..template(id).variant_count {
             for thing in 0..std.num.max(template(id).thing_count, 1) { prompts.push(Prompt { template: id, variant, thing }) }
         }

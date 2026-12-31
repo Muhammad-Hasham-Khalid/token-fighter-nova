@@ -7,7 +7,7 @@ pub enum Sound {
     Cursor, Confirm, Deal, Lock, Denied, Clock, Pow, Bam, Kaboom, Clash, Block
     Glitch, Slash, Lose, LevelUp, Rest, Count, Cheer, Think
     Talk, Charge, Swing, BigSwing, Hit, BigHit, Overclock, Knockout, Win, Run
-    /// These belong to the stunts of the builder, so they have only one version.
+    /// These belong to the stunts of the builder and to the moves of Spex, so they have only one version.
     Stamp, Zip, Boing, Whistle, LightsOut
 }
 

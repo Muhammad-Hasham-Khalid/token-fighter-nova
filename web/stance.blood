@@ -5,6 +5,8 @@ namespace web
 pub const HURT_SECONDS: f64 = 0.45
 const PUSH_BACK: f64 = 30.0
 const ARRIVE_EARLY: f64 = 0.16
+/// Spex has to be at the edge before she reaches for the fax machine.
+const FETCH_EARLY: f64 = 0.3
 const RETURN_AFTER: f64 = 0.62
 const RETURN_SECONDS: f64 = 0.5
 const RECOIL_SECONDS: f64 = 0.4
@@ -25,7 +27,7 @@ pub fn facing_of(side: u64) -> i64 { if side == 0 { 1 } else { -1 } }
 
 /// Where a fighter stands when the first moves meet in the middle.
 priv fn Scene.meeting_x(s: Scene, side: u64) -> i64 {
-    WIDTH / 2 - facing_of(side) * striking_distance(s.fighters[side], .First) * 3 / 5
+    WIDTH / 2 - facing_of(side) * striking_distance(s.fighters[side], s.first_move(side)) * 3 / 5
 }
 
 /// Where the other one is when the last move of `side` lands.
@@ -41,10 +43,12 @@ priv fn Scene.distance(s: Scene, side: u64, move_used: Action) -> i64 {
 
 priv fn Scene.first_x(s: Scene, side: u64) -> i64 {
     if s.is_clash() { return s.meeting_x(side) }
-    FIGHTER_X[1 - side] - facing_of(side) * s.distance(side, .First)
+    FIGHTER_X[1 - side] - facing_of(side) * s.distance(side, s.first_move(side))
 }
 
 priv fn Scene.last_x(s: Scene, side: u64) -> i64 {
+    // The fax machine is at the edge of the screen, so she goes back for it.
+    if s.last_move(side) == .FaxThrow { return FIGHTER_X[side] }
     s.target_x(side) - facing_of(side) * s.distance(side, s.last_move(side))
 }
 
@@ -81,7 +85,7 @@ priv fn Scene.single_stance(s: Scene, side: u64, clock: f64) -> Stance {
     let start = CLASH_AT - 0.35
     let end = IMPACT_AT - ARRIVE_EARLY
     let x = glide(FIGHTER_X[side], s.last_x(side), start, end, clock)
-    if move_stance(s.fighters[side], .First, x, facing, clock - IMPACT_AT) is .Some(stance) { return stance }
+    if move_stance(s.fighters[side], s.first_move(side), x, facing, clock - IMPACT_AT) is .Some(stance) { return stance }
     on_the_way(x, clock > start && clock < end, clock, facing)
 }
 
@@ -91,14 +95,15 @@ priv fn Scene.double_stance(s: Scene, side: u64, clock: f64) -> Stance {
     let fighter = s.fighters[side]
     let near = s.first_x(side)
     let there = if s.goes_through(side) { s.last_x(side) } else { near }
-    let end = IMPACT_AT - ARRIVE_EARLY
+    let last = s.last_move(side)
+    let end = IMPACT_AT - (if last == .FaxThrow { FETCH_EARLY } else { ARRIVE_EARLY })
     let last_x = glide(near, there, CLASH_AT + HOLD_FIRST, end, clock)
-    if move_stance(fighter, .Finisher, last_x, facing, clock - IMPACT_AT) is .Some(stance) && s.goes_through(side) { return stance }
+    if move_stance(fighter, last, last_x, facing, clock - IMPACT_AT) is .Some(stance) && s.goes_through(side) { return stance }
     let is_leaving = s.goes_through(side) && clock > CLASH_AT + HOLD_FIRST
     let first_end = CLASH_AT - ARRIVE_EARLY
     let first_x = glide(FIGHTER_X[side], near, LAUNCH_AT, first_end, clock)
     if !is_leaving {
-        if move_stance(fighter, .First, first_x, facing, clock - CLASH_AT) is .Some(stance) { return stance }
+        if move_stance(fighter, s.first_move(side), first_x, facing, clock - CLASH_AT) is .Some(stance) { return stance }
     }
     if clock < CLASH_AT { return on_the_way(first_x, clock > LAUNCH_AT && clock < first_end, clock, facing) }
     on_the_way(last_x, is_leaving && near != there && clock < end, clock, facing)
@@ -110,7 +115,7 @@ priv fn Scene.way_home(s: Scene, side: u64, clock: f64) -> Option<Stance> {
     if s.goes_through(side) {
         let start = IMPACT_AT + std.f64.max(RETURN_AFTER, follow_seconds(s.fighters[side], s.last_move(side)))
         if clock < start { return .None }
-        let is_moving = clock < start + RETURN_SECONDS
+        let is_moving = clock < start + RETURN_SECONDS && s.last_x(side) != FIGHTER_X[side]
         let x = glide(s.last_x(side), FIGHTER_X[side], start, start + RETURN_SECONDS, clock)
         return .Some(on_the_way(x, is_moving, clock, if is_moving { -facing } else { facing }))
     }
@@ -123,8 +128,41 @@ priv fn Scene.way_home(s: Scene, side: u64, clock: f64) -> Option<Stance> {
 priv fn Scene.recoil_stance(s: Scene, side: u64, clock: f64) -> Option<Stance> {
     let since = clock - IMPACT_AT - RECOIL_DELAY
     if s.report.strikes[side].recoil <= 0.0 || since < 0.0 || since >= RETURN_AFTER - RECOIL_DELAY { return .None }
-    .Some(Stance { action: .Hurt, clock: since, x: s.last_x(side), facing: facing_of(side) })
+    .Some(Stance { action: .OwnGoal, clock: since, x: s.last_x(side), facing: facing_of(side) })
 }
+
+/// Someone in the cable of Spex: where, how far above the floor and how far turned.
+@derive(Copy)
+pub struct Hold { pub x: i64, pub lift: i64, pub turn: f64 }
+
+/// The frame in which the cable closes.
+const HOLD_FRAME: u64 = 2
+/// After the slam the held one lies for so long, and needs this long to get up again.
+const LIE_SECONDS: f64 = 0.4
+const RISE_SECONDS: f64 = 0.22
+
+/// The hold on `side`, or None while no cable holds it. `clock` is the clock of the attacks.
+pub fn Scene.hold_on(s: Scene, side: u64, clock: f64) -> Option<Hold> {
+    let by = 1 - side
+    if !s.goes_through(by) || s.last_move(by) != .CableFlip { return .None }
+    let since_hit = clock - IMPACT_AT
+    if since_hit < -swing_seconds(s.fighters[by], .CableFlip) || since_hit >= LIE_SECONDS + RISE_SECONDS { return .None }
+    let step = std.num.min(attack_step(s.fighters[by], .CableFlip, since_hit), HELD.len() - 1)
+    if step < HOLD_FRAME { return .None }
+    let facing = facing_of(by)
+    let place = HELD[step]
+    let left = 1.0 - std.f64.smoothstep(LIE_SECONDS, LIE_SECONDS + RISE_SECONDS, since_hit)
+    let there = s.last_x(by) + place[0] * 2 * facing
+    let home = s.standing_x(side, clock)
+    let turn = if since_hit < LIE_SECONDS { place[1].to_f64() } else { -360.0 + 90.0 * left }
+    .Some(Hold {
+        x: std.f64.round(std.f64.lerp(home.to_f64(), there.to_f64(), left)).to_i64(),
+        lift: (place[2].to_f64() * -2.0 * left).to_i64(), turn: turn * facing.to_f64(),
+    })
+}
+
+/// Where `side` would be without the cable.
+priv fn Scene.standing_x(s: Scene, side: u64, clock: f64) -> i64 { s.attack_stance(side, clock).x }
 
 /// Where `side` is at any moment of a round.
 pub fn Scene.stance(s: Scene, side: u64, clock: f64) -> Stance {

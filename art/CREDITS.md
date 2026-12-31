@@ -4,7 +4,8 @@ Licences were read on the artists' own pages on Dec 29, 2026.
 
 | What | Author | Licence | Source |
 | --- | --- | --- | --- |
-| Shelly Cartwrong (`fighters/shelly-cartwrong/`) and her props (`effects/builder/`) | Made for this game | Original work | `tools/draw_builder.py` |
+| Shelly Cartwrong (`fighters/shelly-cartwrong/`) and her props (`effects/builder/`) | Made for this game | Original work | `tools/agents/`, `tools/draw_props.py` |
+| Spex (`fighters/spex/`), her fax machine and its pages (`effects/spex/`) | Made for this game. The character belongs to Extend Commerce and is used with its permission. | Original work | `tools/agents/` |
 | All other fighters (`fighters/`) | LuizMelo | CC0 1.0 | `https://luizmelo.itch.io/` followed by the folder name |
 | Street stage (`stage/`) | Luis Zuno (ansimuz) | CC0 1.0 | https://ansimuz.itch.io/cyberpunk-street-environment |
 | Arrow (`effects/arrow.png`) | LuizMelo | CC0 1.0 | https://luizmelo.itch.io/huntress-2 |

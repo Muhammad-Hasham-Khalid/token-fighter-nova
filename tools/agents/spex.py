@@ -1,4 +1,4 @@
-"""Spex: all her moves. The power punch, the walk and the glasses follow her character sheet. The game does not use them yet."""
+"""Spex: all her moves. The power punch, the walk and the glasses follow her character sheet. The game gets them from draw_agents.py."""
 from rig import *
 NAVY=("#24397f","#4a66bd","#14245c"); ND=("#1b2c68","#304a96","#101b47")
 PINK=("#ff2e74","#ff7aa6","#b91a50"); BLACK=("#2b2b33","#474754","#17171c"); BD=("#212128","#33333d","#121216")
@@ -191,9 +191,13 @@ def dummy(x,g=0,dy=0,lean=0,bound=0,arms=0):
     if not bound: a.tube([t(1,.88),(t(1,.88)[0]-4-arms,-48-arms),(t(1,.88)[0]-11-arms,-57-arms*1.6)],[6.4,5.4,4.6],GREY)
     h=t(0,1.46); a.tube([h,h],[13,13],GREY,dark=2)
     a.line((h[0]-3,h[1]-2),(h[0]-3,h[1]+1),"#3f4654"); a.line((h[0]+1,h[1]-2),(h[0]+1,h[1]+1),"#3f4654")
+    wind(a,t,bound); a.outline("#2b303b"); return a.im
+def wind(a,t,bound):
     for i in range(bound):
         p,q=t(-7.6,.34+i*.2),t(7.4,.42+i*.2); a.line(p,q,"#17171c",2); a.dot((p[0]+q[0])/2,(p[1]+q[1])/2-.6,"#6a6a80"); a.dot(p[0]+3,p[1]-.4,GOLD)
-    a.outline("#2b303b"); return a.im
+def wraps(x,g=0,dy=0,lean=0,bound=0,arms=0):
+    """Only the turns of cable, which the game draws over whoever is held."""
+    a=Art((g,(0,-44),(x,dy))); wind(a,lambda u,v:(u-lean*v,-42-24*v),bound); return a.im
 
 def whip(*pts,tip=True,grip=True):
     """The cable in the air: one pixel of twisted jacket inside the outline, with a small gold plug at the end."""
@@ -320,11 +324,12 @@ FAX=("........pppppppp........","........pgggggpp........","........pppppppp....
      "hHhbBdLLLLdBBBBBBBrBgBBb","hHhbBddddddBkBkBkBBBBBBb","hHHhbBBBBBBBBBBBBBBBBBsb",".hhhbssssssssssssssssssb",".....bbbbbbbbbbbbbbbbbb.")
 def fax(x,y,g=0): return lambda a:a.stamp(FAX,{"p":"#fbfaf4","h":"#3a3f4c","H":"#6a7080","b":"#8f8a7a","B":"#ddd6c2","s":"#b8b09a","d":"#3a3f4c","L":"#8fe39a","k":"#4a5060","r":"#ff2e74","g":"#5b6472"},(x,y),g,12,5.5)
 def sheet(x,y,g=0): return lambda a:a.stamp(("wwwww","wgggw","wwwww","wggww","wwwww","wgggw","wwwww"),{"w":"#fbfaf4","g":"#9aa3ad"},(x,y),g,2.5,3.5)
-def fax_rows():
+def fax_rows(flies=True):
+    """In the game the fax machine flies on its own, so there `flies` is False."""
     def step(dx,**k): return dict(DRAW,turn=(0,(0,0),(dx,0)),**k) if not k.get("hip") else dict(with_(DRAW,**k),turn=(0,(0,0),(dx,0)))
     aim=dict(hip=(-5,-36),neck=(-9,-57),bow=4,hips=.3,foot=(-17,0),foot_far=(12,0,-8),near=(-14,-82),nb=1,far=(-2,-83),fb=1,sway=-1,flare=4)
     hurl=dict(LASH,near=(34,-66),far=(39,-69))
-    return [
+    rows=[
      (step(-6,hip=(-2,-41),neck=(-3,-64),foot=(-14,0,0),foot_far=(9,0,-10),far=(14,-58),sway=-2),P(88)),
      (step(-22,hip=(-2,-41),neck=(-4,-64),foot=(-12,-3,10),foot_far=(12,0,-8),near=(-20,-50),far=(12,-56),sway=-5),P(88)),
      (step(-34,hip=(-6,-34),neck=(-16,-53),bow=1,foot=(-14,0),foot_far=(14,0),near=(-37,-42),nb=1,far=(2,-50),sway=-7,props=fax(-86,-36,0)),P(88)),
@@ -337,6 +342,9 @@ def fax_rows():
      (dict(with_(DRAW,far=(15,-61),sway=1),props=both(fax(52,-7,184),sheet(40,-26,30),sheet(24,-4,90),sheet(70,-58,70))),P(68,90,36)),
      (dict(with_(DRAW,far=(15,-61),sway=1),props=both(fax(52,-6,180),sheet(36,-4,90),sheet(24,-4,90),sheet(76,-22,95))),P(68,90,36)),
     ]
+    if not flies:
+        for p,_ in rows[6:]: p.pop("props",None); p.pop("fx",None)
+    return rows
 def low_jab(): return shown(jab_rows())[0]
 def uppercut(): return shown(uppercut_rows())[0]
 def backflip_kick(): return shown(backflip_rows())[0]

@@ -47,10 +47,11 @@ priv fn flash_of(scene: Scene, side: u64, clock: f64) -> u32 {
     0
 }
 
-/// The builder hides behind her tote for a guard, and sits in it to rest. The others stand still.
+/// The builder hides behind her tote for a guard and leans on her knees to rest. Spex takes her glasses
+/// off. The others stand still.
 priv fn waiting_action(scene: Scene, side: u64, clock: f64) -> Action {
     let strike = scene.report.strikes[side]
-    if scene.fighters[side] != BUILDER || strike.is_buried || !is_revealed(clock) || clock >= scene.fight_seconds() { return .Idle }
+    if (scene.fighters[side] != BUILDER && scene.fighters[side] != SPEX) || strike.is_buried || !is_revealed(clock) || clock >= scene.fight_seconds() { return .Idle }
     match strike.kind {
         .Guard => .Guard
         .Nothing => .Rest
@@ -62,6 +63,7 @@ priv fn Game.draw_fighter_in_show(g: Game, mut c: Canvas, scene: Scene, side: u6
     let stance = scene.stance(side, moment)
     let clock = scene.fight_clock(moment)
     let action = if stance.action == .Idle { waiting_action(scene, side, moment) } else { stance.action }
+    let hold = scene.hold_on(side, clock)
     let sprite = Sprite {
         action, clock: if stance.action == .Idle { g.time } else { stance.clock }, x: stance.x, facing: stance.facing,
         aura: if stance.action == .Down { .None } else { aura_of(scene, side, moment) },
@@ -69,7 +71,13 @@ priv fn Game.draw_fighter_in_show(g: Game, mut c: Canvas, scene: Scene, side: u6
         glitch: if is_glitching(scene, side, moment) { 6 + (std.f64.sin(clock * 40.0) * 6.0).to_i64() } else { 0 },
         ..g.sprite(side)
     }
-    sprite.draw(mut c)
+    if hold is .Some(held) {
+        // A knockout goes on to its own pictures once the cable lets go.
+        let is_down = stance.action == .Down
+        Sprite { action: if is_down { .Down } else { .Hurt }, clock: if is_down { stance.clock } else { 0.1 }, x: held.x, lift: held.lift, turn: held.turn, ..sprite }.draw(mut c)
+    } else {
+        sprite.draw(mut c)
+    }
     draw_burial(mut c, scene, side, moment)
     if !is_revealed(clock) || moment >= scene.fight_seconds() || scene.report.strikes[side].is_buried { return }
     match scene.report.strikes[side].kind {
@@ -94,7 +102,7 @@ priv fn frozen_clock(scene: Scene, clock: f64) -> f64 {
     clock
 }
 
-/// The blocks that fly off a hit, and the arrow of the archer. The rest of an attack is in the sprite.
+/// The blocks that fly off a hit, the arrow of the archer and the fax machine. The rest of an attack is in the sprite.
 priv fn draw_strike(mut c: Canvas, scene: Scene, side: u64, moment: f64) {
     if !scene.is_attacking(side) { return }
     let clock = scene.fight_clock(moment)
@@ -113,6 +121,7 @@ priv fn draw_strike(mut c: Canvas, scene: Scene, side: u64, moment: f64) {
     let since = clock - IMPACT_AT
     let target = scene.target_x(side)
     if fighter == ARCHER { draw_arrow(mut c, scene.stance(side, moment).x, target, facing, since) }
+    if scene.last_move(side) == .FaxThrow { draw_fax(mut c, FIGHTER_X[side], target, facing, since) }
     draw_shards(mut c, target, facing, scale, color, strike.damage, since)
     if strike.recoil > 0.0 { draw_shards(mut c, scene.stance(side, moment).x, -facing, scale, color, strike.recoil, since - RECOIL_DELAY) }
 }

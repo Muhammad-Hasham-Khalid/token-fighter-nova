@@ -206,6 +206,15 @@ priv fn is_in_star(dx: f64, dy: f64, outer: f64, spikes: f64, turn: f64) -> bool
     distance <= outer * (0.55 + 0.45 * ridge)
 }
 
+/// Puts one pixel of the atlas at place `i` of the picture.
+priv fn Canvas.lay_pixel(mut c: Canvas, i: u64, color: u32, look: Look) {
+    let alpha = color >> 24
+    if alpha == 0 { return }
+    let tinted = if look.tint_amount == 0 { color & 0xffffff } else { mix(color, look.tint, look.tint_amount) }
+    let cover = (alpha + 1) * look.opacity >> 8
+    c.pixels[i] = if cover >= FULL { tinted } else { mix(c.pixels[i], tinted, cover) }
+}
+
 /// Draws a part of the atlas (x, y, width, height) with its upper left corner at `x`, `y`.
 pub fn Canvas.picture(mut c: Canvas, part: [i64; 4], x: i64, y: i64, look: Look) {
     if !c.has_atlas() { return }
@@ -217,13 +226,35 @@ pub fn Canvas.picture(mut c: Canvas, part: [i64; 4], x: i64, y: i64, look: Look)
         for column in box[0]..box[1] {
             let step = (column - left) / look.scale
             let source = source_row + (if look.is_flipped { part[2] - 1 - step } else { step })
-            let color = c.atlas[source.to_u64()]
-            let alpha = color >> 24
-            if alpha > 0 {
-                let tinted = if look.tint_amount == 0 { color & 0xffffff } else { mix(color, look.tint, look.tint_amount) }
-                let cover = (alpha + 1) * look.opacity >> 8
-                let i = (row * WIDTH + column).to_u64()
-                c.pixels[i] = if cover >= FULL { tinted } else { mix(c.pixels[i], tinted, cover) }
+            c.lay_pixel((row * WIDTH + column).to_u64(), c.atlas[source.to_u64()], look)
+        }
+    }
+}
+
+/// The same picture, turned by `degrees` to the right around the point `pivot` on the screen.
+pub fn Canvas.turned_picture(mut c: Canvas, part: [i64; 4], x: i64, y: i64, look: Look, pivot: [i64; 2], degrees: f64) {
+    if !c.has_atlas() { return }
+    let turn = degrees * std.f64.PI / 180.0
+    let cosine = std.f64.cos(turn)
+    let sine = std.f64.sin(turn)
+    let width = part[2] * look.scale
+    let height = part[3] * look.scale
+    // No corner is farther from the pivot than this.
+    let far_x = std.num.max(pivot[0] - x, x + width - pivot[0])
+    let far_y = std.num.max(pivot[1] - y, y + height - pivot[1])
+    let reach = std.f64.hypot(far_x.to_f64(), far_y.to_f64()).to_i64() + 1
+    let box = c.clip(pivot[0] - reach, pivot[1] - reach, reach * 2, reach * 2)
+    for row in box[2]..box[3] {
+        let dy = (row - c.offset_y - pivot[1]).to_f64()
+        for column in box[0]..box[1] {
+            let dx = (column - c.offset_x - pivot[0]).to_f64()
+            let across = std.f64.floor(dx * cosine + dy * sine).to_i64() + pivot[0] - x
+            let down = std.f64.floor(dy * cosine - dx * sine).to_i64() + pivot[1] - y
+            if across >= 0 && across < width && down >= 0 && down < height {
+                let step = across / look.scale
+                let source_column = if look.is_flipped { part[2] - 1 - step } else { step }
+                let color = c.atlas[((part[1] + down / look.scale) * ATLAS_WIDTH + part[0] + source_column).to_u64()]
+                c.lay_pixel((row * WIDTH + column).to_u64(), color, look)
             }
         }
     }

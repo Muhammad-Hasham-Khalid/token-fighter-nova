@@ -76,10 +76,10 @@ pub fn Scene.since_stunt(s: Scene, side: u64, stunt: engine.Stunt, clock: f64) -
 
 pub fn Scene.is_rejected(s: Scene, side: u64) -> bool { s.since_stunt(side, .Rejected, 0.0).is_some() }
 
-/// The clock of the attacks. It stands still while the acts go on.
+/// The clock of the attacks. It stands still while the acts go on, and runs slower for a long move.
 pub fn Scene.fight_clock(s: Scene, clock: f64) -> f64 {
     let start = s.acts_at()
-    if clock <= start { clock } else { std.f64.max(clock - s.acts_seconds(), start) }
+    s.slowed(if clock <= start { clock } else { std.f64.max(clock - s.acts_seconds(), start) })
 }
 
 priv fn staying(side: u64, action: Action, clock: f64) -> Stance {
@@ -103,9 +103,8 @@ priv fn swap_stance(side: u64, is_builder: bool, since: f64) -> Stance {
     let there = Stance { action: .Idle, clock: since, x: away, facing: -facing_of(side) }
     if !is_builder { return there }
     let since_hit = since - act_point(engine.Act { side, is_invoice: false, stunt: .MovedStore, amount: 0.0, hp: [0.0, 0.0] })
-    if since_hit >= 0.0 { return Stance { action: if since_hit < HURT_SECONDS { .Hurt } else { .Idle }, clock: since_hit, ..there } }
-    if since_hit >= -swing_seconds(BUILDER, .Finisher) { return Stance { action: .Finisher, clock: since_hit, ..there } }
-    there
+    if since_hit < -swing_seconds(BUILDER, .OwnGoal) || since_hit >= follow_seconds(BUILDER, .OwnGoal) { return there }
+    Stance { action: .OwnGoal, clock: since_hit, ..there }
 }
 
 /// She chases her own button, swings at it and comes back without it.
@@ -140,8 +139,7 @@ priv fn Scene.flurry_stance(s: Scene, side: u64, since: f64) -> Stance {
     if since >= end + 0.7 { return staying(side, .Idle, since) }
     if since >= end { return running(near, home, end, end + 0.7, since) }
     let beat = (since - FLURRY_START) / FLURRY_STEP
-    let move_used: Action = if beat.to_u64() % 2 == 0 { .First } else { .Finisher }
-    Stance { action: move_used, clock: (std.f64.fract(beat) - 0.5) * 0.12, x: near, facing: facing_of(side) }
+    Stance { action: .First, clock: (std.f64.fract(beat) - 0.5) * 0.12, x: near, facing: facing_of(side) }
 }
 
 priv fn Scene.builder_stance(s: Scene, m: Moment) -> Stance {
@@ -186,7 +184,7 @@ pub fn Scene.falls_at(s: Scene, side: u64) -> Option<f64> {
     if s.has_draft() { return .Some(s.finale_at() + DRAFT_FALL) }
     for i in 0..s.report.act_count {
         let act = s.report.acts[i]
-        // Whoever lies under a door gets up once more before the tote takes her.
+        // Whoever lies under a door gets up once more before she goes down.
         let point = if act.stunt == .LockedCheckout { DOOR_UP } else { act_point(act) }
         if act.hp[side] <= 0.0 { return .Some(s.act_start(i) + point) }
     }
@@ -195,7 +193,7 @@ pub fn Scene.falls_at(s: Scene, side: u64) -> Option<f64> {
     .Some(s.impact_at() + RECOIL_DELAY)
 }
 
-/// Down for good. The last hit throws her home, where the tote waits.
+/// Down for good. The last hit throws her home.
 pub fn Scene.fallen_stance(s: Scene, side: u64, clock: f64) -> Option<Stance> {
     let .Some(start) = s.falls_at(side) else { return .None }
     if clock < start { return .None }

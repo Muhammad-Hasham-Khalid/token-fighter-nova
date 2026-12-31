@@ -152,4 +152,14 @@ export const FIGHTER_SOUNDS = Object.freeze([
     bigHit: [clip("slam_02", 0.7, 0.9), clip("bfh1_glass_breaking_03", 0.35, 1.3, 0.05), clip("wood_hit_05", 0.6, 0.6, 0.02), clip("spring_03", 0.35, 0.9, 0.15)],
     motif: [0, 4, 7, 11, 10],
   },
+  { // Spex, the agent of Extend Commerce: a cable that cracks, firm boots and short, sure sentences.
+    voice: { waveform: "triangle", pitch: 300, syllables: [0, 5, 3, 0], length: 0.07, gap: 0.07 },
+    step: { rate: 1.05, volume: 0.45 },
+    charge: [clip("item_gem_04", 0.3, 0.8), clip("cloth1", 0.35, 1.3, 0.6), clip("metal_hit_02", 0.2, 1.6, 1.2)],
+    swing: [clip("sfx100v2_air_03", 0.65, 1.2), clip("cloth1", 0.35, 1.5)],
+    bigSwing: [clip("sfx100v2_air_02", 0.7, 1.3), clip("sfx100v2_air_03", 0.5, 0.9, 0.08)],
+    hit: [clip("chop", 0.6, 1.3), clip("wood_hit_05", 0.55, 1.1)],
+    bigHit: [clip("slam_02", 0.75, 1.05), clip("chop", 0.6, 0.9, 0.02), clip("metal_hit_02", 0.3, 0.9, 0.05)],
+    motif: [0, 7, 5, 9, 12],
+  },
 ]);

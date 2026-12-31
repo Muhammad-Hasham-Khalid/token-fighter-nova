@@ -1,4 +1,4 @@
-/// The show of the builder: her stunts, her endings and the screens with thirteen fighters.
+/// The show of the builder: her stunts, her endings and the modes that she is in.
 namespace web
 
 /// A round in which the builder on `side` sends her own prompt `index` and the other fighter does `answer`.
@@ -82,7 +82,7 @@ test "the builder under her boxes loses her turn without a key" {
     let g = Game.new(3, 0, 0)
     for _ in 0..4 { g.press(KEY_DOWN) }
     g.press(KEY_ENTER)
-    g.press(KEY_LEFT)
+    while g.cursor != BUILDER { g.press(KEY_LEFT) }
     g.press(KEY_ENTER)
     g.press(KEY_RIGHT)
     g.press(KEY_ENTER)
@@ -98,7 +98,7 @@ priv fn play_to_the_end(menu_entry: u64, seed: u64) -> Game {
     let g = Game.new(seed, 0, 0)
     for _ in 0..menu_entry { g.press(KEY_DOWN) }
     g.press(KEY_ENTER)
-    g.press(KEY_LEFT)
+    while g.cursor != BUILDER { g.press(KEY_LEFT) }
     g.press(KEY_ENTER)
     g.press(KEY_ENTER)
     let frames: u64 = 0

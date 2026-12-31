@@ -328,7 +328,7 @@ priv fn scene_of(seed: u64, fighters: [u64; 2], picks: [engine.Pick; 2]) -> Scen
     for side in 0u64..2 {
         before.sides[side].energy = engine.MAX_ENERGY
         // A prompt that every fighter just answers. The stunts have their own tests.
-        if before.sides[side].fighter == BUILDER {
+        if before.sides[side].fighter == BUILDER || before.sides[side].fighter == SPEX {
             for slot in 0..before.sides[side].queued { before.sides[side].queue[slot] = engine.prompt_at(engine.SHARED_DECK, seed, side, slot) }
         }
     }
@@ -369,8 +369,7 @@ test "every fighter has its own voice and its own attack sounds" {
 priv fn watched_match(seed: u64) -> Game {
     let g = Game.new(seed, 0, 0)
     open_mode(mut g, 5)
-    g.press(KEY_LEFT)
-    g.press(KEY_LEFT)
+    while g.cursor != 11 { g.press(KEY_LEFT) }
     g.press(KEY_ENTER)
     g.press(KEY_ENTER)
     g
@@ -475,8 +474,8 @@ test "the browser gets all texts for reading, and the rules are only in the guid
 test "the frame that hits is on the screen when a hit lands, close to the target" {
     for id in 0..engine.FIGHTER_COUNT {
         let scene = scene_of(1, [id, 1], [.Slot(0), .Nothing])
-        let stance = scene.stance(0, IMPACT_AT)
-        assert stance.action == scene.last_move(0) && stance.clock == 0.0 && stance.facing == 1
+        let stance = scene.stance(0, scene.impact_at())
+        assert stance.action == scene.last_move(0) && std.f64.abs(stance.clock) < 0.000001 && stance.facing == 1
         assert FIGHTER_X[1] - stance.x == striking_distance(id, stance.action)
     }
 }

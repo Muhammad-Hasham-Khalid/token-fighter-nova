@@ -13,7 +13,6 @@ const PILE: [i64; 3] = [5, 4, 3]
 const RAIN_OF_CARTONS: u64 = 46
 /// The words that say what became of a prompt, below the fighters.
 pub const TOAST_WIDTH: i64 = 500
-const TAG_LANDS: f64 = 1.22
 
 /// A picture with its lower edge at `y`. `anchor` is the column that belongs at `x`, for one who looks right.
 @derive(Copy)
@@ -35,13 +34,6 @@ priv fn progress(start: f64, end: f64, since: f64) -> f64 { std.f64.clamp((since
 priv fn above(height: f64, start: f64, end: f64, since: f64) -> i64 {
     let share = progress(start, end, since)
     (height * (1.0 - share * share)).to_i64()
-}
-
-/// SOLD OUT, on a tote with a builder in it.
-pub fn draw_sold_out(mut c: Canvas, x: i64, y: i64, facing: i64, scale: i64, since: f64) {
-    if since < TAG_LANDS - 0.25 { return }
-    let height = above(130.0 * scale.to_f64(), TAG_LANDS - 0.25, TAG_LANDS, since)
-    Prop { scale, y: y - 11 * scale - height, ..centered(TAG[0], x + 15 * facing * scale, 0) }.draw(mut c)
 }
 
 /// The cartons on top of her. Only her hair looks out.
@@ -327,7 +319,9 @@ priv fn toast_of(scene: Scene, clock: f64) -> str {
     let text = ""
     for side in 0u64..2 {
         let strike = scene.report.strikes[side]
-        if strike.kind == .Prompt && strike.stunt == .Plain && clock >= scene.judged_at() { text = strike.prompt.result() }
+        // Spex solves nothing with a wrong answer.
+        let has_result = strike.stunt == .Plain || (strike.stunt == .Solved && strike.is_right)
+        if strike.kind == .Prompt && has_result && clock >= scene.judged_at() { text = strike.prompt.result() }
     }
     for i in 0..scene.report.act_count {
         let act = scene.report.acts[i]
@@ -338,7 +332,7 @@ priv fn toast_of(scene: Scene, clock: f64) -> str {
     text
 }
 
-/// What became of her prompt, in one line below the fighters.
+/// What became of a prompt of the builder or of Spex, in one line below the fighters.
 pub fn draw_toast(mut c: Canvas, scene: Scene, clock: f64) {
     let text = toast_of(scene, clock)
     if text.is_empty() { return }
