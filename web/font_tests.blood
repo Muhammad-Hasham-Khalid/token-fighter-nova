@@ -21,12 +21,8 @@ test "what became of each prompt of the builder and of Spex fits below the fight
     }
 }
 
-test "every name fits in its tile" {
-    for id in 0..engine.FIGHTER_COUNT {
-        let lines = tile_lines(engine.fighter(id).name.to_owned())
-        assert lines.len() <= 2
-        for line in lines { assert Font.Small.width(line) <= TILE_TEXT_WIDTH }
-    }
+test "every name fits on one line of the details" {
+    for id in 0..engine.FIGHTER_COUNT { assert Font.Label.width(engine.fighter(id).name) <= NAME_WIDTH }
 }
 
 test "the lines of every fighter fit on the screen" {

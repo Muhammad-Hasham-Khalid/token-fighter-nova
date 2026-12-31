@@ -7,8 +7,10 @@ const SOURCE_LINE: str = "Fighter numbers are inspired by public benchmark data.
 const ENDING_X: i64 = 140
 /// The width for the words about a skill.
 pub const SKILL_TEXT_WIDTH: i64 = 346
-/// The width for a name in the grid.
-pub const TILE_TEXT_WIDTH: i64 = 94
+/// The width for a name in the details.
+pub const NAME_WIDTH: i64 = 196
+/// The strip with the level on a locked tile.
+const LOCK_STRIP: i64 = 24
 const HEALTHIEST: f64 = 140.0
 const MOST_TALK: f64 = 1.7
 /// The energy use of the thirstiest fighter, and the span down to the most frugal one.
@@ -94,7 +96,7 @@ priv fn draw_trait(mut c: Canvas, x: i64, y: i64, label: str, share: f64, color:
     draw_share(mut c, Region { x: x + 66, y: y + 6, width: 112, height: 12 }, share, color)
 }
 
-/// One fighter in the grid. A locked one is only a shape.
+/// One fighter in the grid, without a name: the details beside the grid have it. A locked one is only a shape.
 priv fn Game.draw_tile(g: Game, mut c: Canvas, id: u64) {
     let box = fighter_region(id)
     let who = engine.fighter(id)
@@ -102,20 +104,13 @@ priv fn Game.draw_tile(g: Game, mut c: Canvas, id: u64) {
     let is_active = g.cursor == id
     let top = if is_active { SUN } else { NIGHT_LIGHT }
     c.panel(box, top, if is_active { EMBER } else { NIGHT }, if is_active { WHITE } else { INK })
-    let label = if is_open { who.name.to_owned() } else { "Level ${who.unlock}" }
-    let lines = tile_lines(label)
-    let strip = lines.len().to_i64() * 17 + 7
-    let small = Sprite { scale: std.num.clamp(FIGHTER_SCALES[id] - 1, 1, 2), ..Sprite.standing(id, box.center(), box.y + 140 - strip, 1, g.time) }
+    let feet = box.y + box.height - (if is_open { 14 } else { LOCK_STRIP + 8 })
+    let small = Sprite { scale: std.num.clamp(FIGHTER_SCALES[id] - 1, 1, 2), ..Sprite.standing(id, box.center(), feet, 1, g.time) }
     Sprite { clock: if is_active { g.time } else { 0.0 }, darkness: if is_open { 0 } else { 225 }, ..small }.draw(mut c)
-    c.rect(box.x + 2, box.y + box.height - strip - 2, box.width - 4, strip, INK)
-    let font = if lines.len() == 1 { fitting(label, TILE_TEXT_WIDTH, .Body, .Small) } else { Font.Small }
-    for i in 0..lines.len() {
-        c.text_center(font, box.center(), box.y + box.height - strip - 2 + i.to_i64() * 17, lines[i], if is_open { WHITE } else { FADED })
-    }
+    if is_open { return }
+    c.rect(box.x + 2, box.y + box.height - LOCK_STRIP - 2, box.width - 4, LOCK_STRIP, INK)
+    c.text_center(.Body, box.center(), box.y + box.height - LOCK_STRIP - 2, "Level ${who.unlock}", FADED)
 }
-
-/// A name that is too long for one line of its tile gets two.
-pub fn tile_lines(label: str) -> Vec<str> { Font.Small.wrap(label, TILE_TEXT_WIDTH) }
 
 priv fn Game.draw_detail(g: Game, mut c: Canvas) {
     let id = g.cursor
@@ -129,7 +124,7 @@ priv fn Game.draw_detail(g: Game, mut c: Canvas) {
     let clock = if action == .First { (std.f64.fract(g.clock / 3.0) - 0.7) * 3.0 - 0.35 } else { g.time }
     let sprite = Sprite.standing(id, box.x + 104, box.y + 170, 1, clock)
     Sprite { action, darkness: if is_open { 0 } else { 235 }, ..sprite }.draw(mut c)
-    c.shout(fitting(who.name, 196, .Title, .Label), box.x + 288, box.y + 8, who.name, WHITE)
+    c.shout(fitting(who.name, NAME_WIDTH, .Title, .Label), box.x + 288, box.y + 8, who.name, WHITE)
     c.text_center(.Body, box.x + 288, box.y + 56, voice.house.to_owned(), GOLD)
     let titles = Font.Small.wrap(voice.title, 196)
     for i in 0..titles.len() { c.text_center(.Small, box.x + 288, box.y + 80 + i.to_i64() * 19, titles[i], WHITE) }

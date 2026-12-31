@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow==12.0.0"]
 # ///
-"""Draws the sprite sheets of Shelly Cartwrong and Spex into art/, all of it original work.
+"""Draws the sprite sheets of Shelly and Spex into art/, all of it original work.
 
 Run it after a change in this folder, and tools/bake_art.py after it: uv run tools/agents/draw_agents.py
 """
@@ -56,7 +56,7 @@ def save_prop(name, paint):
 
 
 def main():
-    folder = ART / "fighters/shelly-cartwrong"
+    folder = ART / "fighters/shelly"
     for name, frames in {
         "idle": shelly.idle(), "attack1": shelly.attack(), "attack2": shelly.backflip(), "takehit": shelly.hit(),
         "death": shelly.knockout(), "run": shelly.walk(), "guard": shelly.guard(), "rest": shelly.rest(),

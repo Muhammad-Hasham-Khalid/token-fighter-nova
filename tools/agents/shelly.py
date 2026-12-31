@@ -1,4 +1,4 @@
-"""Shelly Cartwrong: all her moves. The game gets them from draw_agents.py."""
+"""Shelly: all her moves. The game gets them from draw_agents.py."""
 from rig import *
 GREEN=("#1f9560","#4cc78a","#126142"); GDARK=("#146b48","#2a9868","#0c4630")
 WHITE=("#eef3ee","#ffffff","#b4c6c0"); WDARK=("#bccbc6","#d6e0dc","#8fa39f")

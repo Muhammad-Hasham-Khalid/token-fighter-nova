@@ -252,7 +252,7 @@
     "loseLine": "An unreliable narrator."
   },
   {
-    "stageName": "Shelly Cartwrong",
+    "stageName": "Shelly",
     "hp": 78,
     "contextK": 1000,
     "index": 9,
@@ -263,7 +263,7 @@
     "title": "The agent who ships on Fridays",
     "skill": "LiveEdit",
     "skillName": "Live Edit",
-    "skillText": "Each hit that lands also hits her for half",
+    "skillText": "She fixes the store while it is open.",
     "intro": "Agent Shelly, on a mission! Which cart needs saving?",
     "shortLine": "Mission done! Don't check.",
     "longLine": "I rebuilt your whole store!",
