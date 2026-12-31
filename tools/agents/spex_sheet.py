@@ -5,6 +5,7 @@
 
 The sheet is private, so it is not in this repository. Give its path:
     uv run tools/agents/spex_sheet.py path/to/spex-character-sheet.jpg art/fighters/spex/redraw
+The parts of her come from the sheet. The movement is our own: a jointed figure on smooth curves.
 So far it makes the standing pose and the power punch. The game does not use them yet.
 """
 import sys
@@ -82,10 +83,6 @@ def wear(im,at,kind,turn=0):
         for x,c in enumerate(row):
             if c in INK: im.putpixel((round(at[0])+x-4,round(at[1]+turn*(x-4))+y-3),INK[c]+(255,))
     return im
-def spot(a): 
-    y,x=np.unravel_index(a[...,3].argmax(),a.shape[:2]); return x,y
-def dot(shape,x,y):
-    Y,X=np.mgrid[0:shape[0],0:shape[1]]; m=np.zeros(shape); m[...,3]=255*np.exp(-((X-x)**2+(Y-y)**2)/18); return m
 def clothes(a,top):
     """Black cloth a little lighter, because the street of the game is dark."""
     v=a[...,:3].max(-1); grey=(v-a[...,:3].min(-1)<22)&(v<100)&(v>16); y=np.arange(a.shape[0])[:,None]
@@ -103,12 +100,6 @@ tq=masked(tq,1-area(sh,[(136,50),(149,50),(152,60),(153,70),(156,80),(160,90),(1
 tq=recolour(tq,area(sh,[(116,196),(150,186),(176,190),(176,212),(150,224),(116,222)]),'pink')
 tq=recolour(tq,area(sh,[(244,248),(280,248),(280,312),(244,312)]),'black')
 tq=tq[:,::-1]                       # x -> 379-x
-def stand(t,a=None):
-    """t from 0 to 1: she breathes, and her ponytail moves"""
-    a=tq if a is None else a; h,w=a.shape[:2]; Y,X=np.mgrid[0:h,0:w].astype(float); b=np.sin(2*np.pi*t); s=np.sin(2*np.pi*t-1.1)
-    up=(1-smooth(110,235,Y))*2.2*(b+1)/1.0
-    hair=smooth(40,150,Y)*(1-smooth(150,175,Y))*(1-smooth(176,196,X))*smooth(126,134,X)
-    return sample(a,X+hair*s*4.5,Y+up)
 # ---- the power punch, with the head of the pose that looks to the right
 pu=clothes(cut(0,1),112); gr=bare(cut(1,1),[(182,76),(194,70),(206,70),(218,73),(219,80),(219,92),(213,95),(190,95),(183,92)],(246,190,146)); gr[104:114,172:177,:3]=12; sp=pu.shape
 hair=area(sp,[(90,0),(245,0),(245,99),(236,98),(224,93),(212,90),(195,87),(182,92),(172,99),(160,97),(158,112),(150,113),(140,113),(133,110),(128,101),(116,102),(90,100)])
@@ -118,27 +109,123 @@ head=affine(head,(195,118),move=(-50,-8))
 fist=masked(pu,area(sp,[(98,104),(116,102),(130,104),(131,126),(120,126),(110,146),(96,148),(92,138),(98,124)]))
 arm_m=area(sp,[(205,99),(222,98),(236,99),(262,96),(300,110),(300,155),(236,153),(222,141),(208,140),(203,120)])
 arm=masked(pu,arm_m)
-def punch(reach,lean=0,turn=0,wide=1,head_turn=0,drop=0,mark=False):
-    """reach: how far the pink fist is out, 1 as on the sheet. lean: the upper body, in pixels at the shoulder."""
-    if mark: top=affine(dot(sp,194-50,86-8),(145,112),head_turn)
-    b=masked(body,1-np.where(reach<.98,arm_m,0)) if reach<.98 else body
-    if mark: pass
-    elif reach<.98:
-        top=over(affine(head,(145,112),head_turn),b); top=over(top,affine(arm,(196,122),turn,reach,1.0+.05*(1-reach)))
-    else: top=over(over(affine(head,(145,112),head_turn),b),affine(arm,(196,122),turn,reach,1+.35*(reach-1)))
-    if not mark: top=over(top,fist)
-    h,w=top.shape[:2]; big=canvas(top,w+160,h+20,80,10)
-    Y,X=np.mgrid[0:h+20,0:w+160].astype(float); up=1-smooth(150,290,Y); down=smooth(230,420,Y)
-    mid=80+155; X2=np.where(down>0,mid+(X-mid)/(1+(wide-1)*down),X)
-    return sample(big,X2-lean*up,Y-drop*(1-down))
-
-# ---- the frames
-W,H,F=220,200,(100,194); K=1/3
-def place(p,feet,at): return (p[0]-at[0])*K+feet[0],(p[1]-at[1])*K+feet[1]
-G=dot(sh,379-177,63)
-idle=[wear(pixels(stand(i/8),K,W,H,F,(379-215,552)),place(spot(stand(i/8,G)),F,(379-215,552)),'near') for i in range(8)]
-at=(80+155,10+556)
-P=[(.62,-12,8,.80,2,6),(.45,-22,14,.80,4,10),(.45,-22,14,.82,4,10),(1.12,10,0,1,0,0),(1.05,8,0,1,0,0),(.75,-2,4,.9,0,2)]
-att=[wear(pixels(punch(*p),K,W,H,F,at),place(spot(punch(*p,mark=True)),F,at),'wide',.04) for p in P]
+# ---- a jointed figure from the punch pose. All places are in pixels of the sheet's cell.
+def rot(p,c,deg):
+    t=np.radians(deg); x,y=p[0]-c[0],p[1]-c[1]; return c[0]+x*np.cos(t)-y*np.sin(t),c[1]+x*np.sin(t)+y*np.cos(t)
+class Bone:
+    """turns around a, then moves a to b"""
+    def __init__(s,a,b,deg,k=1): s.a,s.b,s.t,s.k=a,b,np.radians(deg),k
+    def __call__(s,p): x,y=(p[0]-s.a[0])*s.k,(p[1]-s.a[1])*s.k; return s.b[0]+x*np.cos(s.t)-y*np.sin(s.t),s.b[1]+x*np.sin(s.t)+y*np.cos(s.t)
+def points(a,n=3):
+    """a layer as many small dots"""
+    h,w=a.shape[:2]; Y,X=np.mgrid[0:h*n,0:w*n]; X,Y=((X+.5)/n-.5).ravel(),((Y+.5)/n-.5).ravel(); c=sample(a,X[None],Y[None])[0]; k=c[:,3]>3; return X[k],Y[k],c[k]
+SUB=4
+def draw(layers,w,h,feet,at,scale):
+    """layers of dots, the last one on top, to one picture four times as fine as the sprite"""
+    W,H=w*SUB,h*SUB; o=np.zeros((H,W,4))
+    for X,Y,c in layers:
+        x=np.floor(((X-at[0])*scale+feet[0])*SUB).astype(int); y=np.floor(((Y-at[1])*scale+feet[1])*SUB).astype(int); k=(x>=0)&(x<W)&(y>=0)&(y<H); i=y[k]*W+x[k]; c=c[k]
+        n=np.bincount(i,minlength=W*H); al=np.bincount(i,c[:,3],W*H); l=np.zeros((W*H,4)); l[:,3]=al/np.maximum(n,1)
+        for q in range(3): l[:,q]=np.bincount(i,c[:,q]*c[:,3],W*H)/np.maximum(al,1e-6)
+        o=over(o,l.reshape(H,W,4))
+    return o
+HIP={'l':(150,258),'r':(213,258)}; KNEE={'l':(112,350),'r':(280,355)}; ANKLE={'l':(74,462),'r':(329,452)}; TOE={'l':(28,548),'r':(352,512)}
+PELVIS=(182,250); WAIST=(165,215); NECK=(145,112); SHOULDER=(196,122)
+body2=masked(body,1-arm_m); BODY=points(body2); HEAD=points(head); FIST=points(fist); ARM=points(arm)
+FLAP=smooth(205,250,BODY[0])*smooth(140,165,BODY[1])*(BODY[1]<215)
+t0=cut(1,0); th=t0.shape
+SLEEVE=points(clothes(masked(t0,area(th,[(219,100),(232,104),(244,124),(252,160),(262,205),(258,218),(233,222),(229,200),(226,160),(219,130)])),108)); 
+FORE=points(masked(t0,area(th,[(231,206),(258,206),(264,240),(270,262),(250,268),(243,250)])))
+HAND=points(masked(pu,area(sp,[(236,99),(262,96),(300,110),(300,155),(236,153)])))
+def angle(a,b): return np.degrees(np.arctan2(b[1]-a[1],b[0]-a[0]))
+def leg(s,hip,ankle):
+    """the knee that joins hip and ankle, bent outwards"""
+    a=np.hypot(HIP[s][0]-KNEE[s][0],HIP[s][1]-KNEE[s][1]); b=np.hypot(KNEE[s][0]-ANKLE[s][0],KNEE[s][1]-ANKLE[s][1]); d=np.hypot(ankle[0]-hip[0],ankle[1]-hip[1]); D=min(d,a+b-.01)
+    q=np.degrees(np.arccos(np.clip((a*a+D*D-b*b)/(2*a*D),-1,1)))*(1 if s=='l' else -1); u=np.radians(angle(hip,ankle)+q); return hip[0]+a*np.cos(u),hip[1]+a*np.sin(u)
+def pose(px=0,py=0,pelvis=0,chest=0,head=0,hair=0,flap=0,lx=0,ly=0,lheel=0,rx=0,ry=0,rheel=0,mode=0,up=60,fore=-20,reach=1,aim=0,guard=0,**_):
+    P=Bone(PELVIS,(PELVIS[0]+px,PELVIS[1]+py),pelvis); C=Bone(WAIST,P(WAIST),pelvis+chest)
+    X,Y,c=BODY; W=1-smooth(170,240,Y)      # how much a dot goes with the chest
+    pts=[]; low=smooth(248,292,Y); 
+    out=[np.zeros_like(X),np.zeros_like(X)]
+    def add(b,w,p=None): x,y=b((X,Y) if p is None else p); out[0]+=x*w; out[1]+=y*w
+    fx,fy=rot((X,Y),(203,165),flap); fx=X+(fx-X)*FLAP; fy=Y+(fy-Y)*FLAP
+    add(C,W,(fx,fy)); add(P,(1-W)*(1-low),(fx,fy))
+    side=np.where(Y>276,(X>187)*1.,smooth(172,202,X))
+    for s,w in(('l',1-side),('r',side)):
+        hip=P(HIP[s]); toe=(TOE[s][0]+(lx if s=='l' else rx),TOE[s][1]+(ly if s=='l' else ry)); heel=lheel if s=='l' else rheel
+        F=Bone(TOE[s],toe,heel); ank=F(ANKLE[s]); kn=leg(s,hip,ank)
+        T=Bone(HIP[s],hip,angle(hip,kn)-angle(HIP[s],KNEE[s])); S_=Bone(KNEE[s],T(KNEE[s]),angle(kn,ank)-angle(KNEE[s],ANKLE[s]))
+        k=smooth(KNEE[s][1]-26,KNEE[s][1]+26,Y); f=smooth(ANKLE[s][1]-14,ANKLE[s][1]+10,Y)
+        add(T,w*low*(1-k)); add(S_,w*low*k*(1-f)); add(F,w*low*k*f)
+    N=C(NECK); Hd=Bone(NECK,N,pelvis+chest*.35+head)
+    hx,hy,hc=HEAD; far=1-smooth(40,128,hx); q=np.radians(hair*far); ax,ay=128,34; dx,dy=hx-ax,hy-ay
+    hx2=ax+dx*np.cos(q)-dy*np.sin(q); hy2=ay+dx*np.sin(q)+dy*np.cos(q)
+    B=(out[0],out[1],c); H_=(*Hd((hx2,hy2)),hc); g=Bone((112,140),C((112,140)),pelvis+chest+guard); G=(*g((FIST[0],FIST[1])),FIST[2])
+    sh=C(SHOULDER)
+    if mode>=.5:
+        A=ARM[0]-SHOULDER[0],ARM[1]-SHOULDER[1]; r=np.radians(aim); x,y=A[0]*reach,A[1]*(1+.22*(reach-1)); L=[(sh[0]+x*np.cos(r)-y*np.sin(r),sh[1]+x*np.sin(r)+y*np.cos(r),ARM[2])]
+    else:
+        a0,e0,w0=(231,112),(246,206),(258,258); k=.92
+        U=Bone(a0,(sh[0]+4,sh[1]-2),up-angle(a0,e0),k); e=U(e0); V=Bone(e0,e,fore-angle(e0,w0),k); w=V(w0)
+        M=Bone((240,122),w,fore,.74)
+        L=[(*V(FORE[:2]),FORE[2]),(*M(HAND[:2]),HAND[2]),(*U(SLEEVE[:2]),SLEEVE[2])]
+    return [H_,B]+L+[G],Hd((144,78)),pelvis+chest*.35+head
+def shrink(o):
+    """from the fine picture to the sprite's own pixels and colours"""
+    h,w=o.shape[0]//SUB,o.shape[1]//SUB; return pixels(o,1/SUB,w,h,(0,0),(0,0))
+def frame(p,w=240,h=210,feet=(110,204),at=(182,556),scale=1/3):
+    L,eye,tilt=pose(**p); im=shrink(draw(L,w,h,feet,at,scale)); return wear(im,((eye[0]-at[0])*scale+feet[0],(eye[1]-at[1])*scale+feet[1]),'wide',.04+np.sin(np.radians(tilt)))
+BODY1=points(masked(body2,1-area(sp,[(200,84),(250,84),(250,108),(212,112),(203,106)])))
+BODY0,FL0=BODY,FLAP
+FL1=smooth(205,250,BODY1[0])*smooth(140,165,BODY1[1])*(BODY1[1]<215)
+def fr(p):
+    global BODY,FLAP
+    BODY,FLAP=(BODY0,FL0) if p.get('mode',0)>=.5 else (BODY1,FL1); return frame(p)
+def curve(keys,t):
+    """a smooth line through the keys that never swings past them by itself"""
+    T=np.array([k[0] for k in keys],float); o={}
+    for n in {n for _,d in keys for n in d}:
+        V=[]; last=0
+        for _,d in keys: last=d.get(n,last); V.append(last)
+        V=np.array(V,float); d=np.diff(V)/np.diff(T); m=np.zeros(len(V))
+        for i in range(1,len(V)-1):
+            if d[i-1]*d[i]>0: m[i]=2*d[i-1]*d[i]/(d[i-1]+d[i])
+        i=int(np.clip(np.searchsorted(T,t,'right')-1,0,len(T)-2)); h=T[i+1]-T[i]; s=(t-T[i])/h
+        o[n]=(2*s**3-3*s*s+1)*V[i]+(s**3-2*s*s+s)*h*m[i]+(-2*s**3+3*s*s)*V[i+1]+(s**3-s*s)*h*m[i+1]
+    return o
+G=dict(px=-8,py=-4,lx=48,rx=-66,ry=26,up=74,fore=-58,chest=-3,pelvis=0,hair=-12,flap=0,guard=0,head=0,mode=0,reach=.8,aim=0,lheel=0,rheel=0)
+KEYS=[(0,G),
+ (2,dict(px=-22,py=10,chest=-10,pelvis=-3,up=104,fore=-24,hair=-4,flap=-6,head=5)),           # the weight goes back
+ (4,dict(px=-31,py=20,lx=48,chest=-15,pelvis=-5,up=132,fore=0,hair=2,flap=-10,head=8,rx=-60,guard=-5)),  # wound up
+ (5,dict(px=-14,py=18,chest=-7,pelvis=0,up=112,fore=-8,hair=-10,flap=-4,lheel=6,rx=-34,ry=8,guard=0)),       # hips first, the front foot steps
+ (6,dict(px=12,py=12,chest=4,pelvis=4,hair=-22,flap=8,lheel=15,rx=10,ry=20,head=2,reach=.86,aim=2,guard=6)), # then the chest and the arm
+ (7,dict(px=30,py=24,chest=11,pelvis=5,hair=-4,flap=22,lheel=24,rx=22,ry=26,head=-4,reach=1.3,aim=-4,guard=10)),    # the hit
+ (8,dict(px=34,py=27,chest=13,hair=14,flap=26,lheel=26,reach=1.2,aim=-2)),
+ (10,dict(px=28,py=23,chest=9,pelvis=4,hair=20,flap=10,lheel=20,reach=1.1,aim=2,head=-2,guard=4)),
+ (11,dict(px=17,py=14,chest=4,pelvis=2,hair=10,flap=-4,lheel=12,reach=.86,aim=5,up=100,fore=-20,rx=-12,ry=18)),
+ (13,dict(px=-4,py=2,chest=-4,pelvis=0,hair=-14,flap=-6,lheel=0,up=84,fore=-52,rx=-58,ry=22,head=1,guard=-2)),
+ (15,G)]
+def punch_at(t):
+    p=curve(KEYS,t); p['mode']=1 if 5.7<=t<=11.2 else 0; return p
+PT=[0,.7,1.4,2.2,3,3.8,4.4,5,5.6,6.3,7,7.5,8,8.7,9.4,10.1,10.8,11.5,12.2,13,14,15]   # the 11th hits
+att=[fr(punch_at(t)) for t in PT]
+# ---- standing: one still sprite from the sheet, moved by whole pixels, so that nothing flickers
+def place(p,feet,at): return (p[0]-at[0])/3+feet[0],(p[1]-at[1])/3+feet[1]
+W,H,F=240,210,(110,204); at=(379-215,552)
+still=np.asarray(wear(pixels(tq,1/3,W,H,F,at),place((379-177,63),F,at),'near'))
+def standing(t):
+    Y,X=np.mgrid[0:H,0:W].astype(float); w=2*np.pi*t
+    hipy,shy,neck=F[1]-118,F[1]-150,F[1]-158
+    hips=1-smooth(hipy,F[1]-18,Y)
+    chest=1-smooth(shy,hipy,Y); head_=1-smooth(neck-4,neck+6,Y)
+    b=(1-np.cos(w))/2                                              # breath, up slowly and down
+    dx=np.sin(w)*1.7*hips-np.sin(w-.5)*2.0*chest-np.sin(w-1.1)*.5*head_
+    dy=hips*.6*(1-np.cos(2*w))/2 - chest*1.7*b - head_*.4*(1-np.cos(w-.6))/2
+    hx,hy=place((379-240,60),F,at)
+    tail=(1-smooth(hx+3,hx+11,X))*smooth(F[1]-172,F[1]-138,Y)*(1-smooth(F[1]-134,F[1]-126,Y))
+    dx+=tail*np.sin(w-1.9)*2.6
+    arm_=(1-smooth(F[0]-19,F[0]-13,X))*smooth(F[1]-125,F[1]-92,Y)*(1-smooth(F[1]-84,F[1]-76,Y)); dx+=arm_*np.sin(w-1.4)*1.0
+    x=np.clip(np.rint(X-dx),0,W-1).astype(int); y=np.clip(np.rint(Y-dy),0,H-1).astype(int); return Image.fromarray(still[y,x],'RGBA')
+idle=[standing(i/16) for i in range(16)]
 for n,f in(('idle',idle),('punch',att)):
     o=Image.new('RGBA',(W*len(f),H)); [o.paste(x,(i*W,0)) for i,x in enumerate(f)]; o.save(OUT/f'{n}.png')
