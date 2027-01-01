@@ -277,7 +277,7 @@
   },
   {
     "stageName": "Shelly",
-    "hp": 79,
+    "hp": 78,
     "contextK": 1000,
     "index": 9,
     "hallucination": 45,
@@ -287,7 +287,7 @@
     "title": "The agent with a plan for every cart",
     "skill": "LiveEdit",
     "skillName": "Live Edit",
-    "skillText": "Her right answers hit 25% harder",
+    "skillText": "She fixes the store while it is open.",
     "intro": "Agent Shelly, on a mission! Which cart needs saving?",
     "shortLine": "Mission done! I think!",
     "longLine": "I rebuilt your whole store!",
@@ -295,7 +295,7 @@
     "restLine": "Abandoning my cart.",
     "wrongLine": "Tested! In my imagination!",
     "factCheck": "there was no test. There was a wish.",
-    "winLine": "My win is live! For real!",
+    "winLine": "My win is live! In draft.",
     "loseLine": "It worked in preview."
   },
   {

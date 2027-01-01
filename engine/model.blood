@@ -10,9 +10,9 @@ pub enum Skill {
     AllByHand
 }
 
-/// What the builder makes of one of her own prompts when she hallucinates. The rules are in builder.blood.
-/// None is any other prompt, and Plain is one of hers that is just a wrong answer. Solved is a prompt that
-/// went well: every one of Spex, who is good at her job, and each one that the builder gets right.
+/// What goes wrong when the builder answers one of her own prompts. The rules are in builder.blood.
+/// None is any other prompt, and Plain is one of hers that just hits. Solved is a prompt of Spex, who is
+/// good at her job, so it just hits too.
 @derive(Copy, Eq, Show)
 pub enum Stunt {
     None, Plain, Rejected, RunawayButton, LockedCheckout, NetThirty, PriceLeak, Import, MinimumOrder, UnsentEmail

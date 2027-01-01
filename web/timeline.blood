@@ -25,10 +25,10 @@ pub const MEDIUM_HIT: f64 = 18.0
 const CUT_TAIL_SECONDS: f64 = 2.0
 /// After a stunt that nobody answered.
 const BREATH_SECONDS: f64 = 0.5
-/// Live Edit: the handbag needs this long to swing on into her own face.
+/// Live Edit: the tote needs this long to swing on into her own face.
 pub const RECOIL_DELAY: f64 = 0.3
-/// Seconds after her fall: the handbag lands on her head, and the SOLD OUT tag on both.
-const BAG_AT: f64 = 1.0
+/// Seconds after her fall: the tote lands on her head, and the SOLD OUT tag on both.
+const TOTE_AT: f64 = 1.0
 const TAG_AT: f64 = 1.23
 /// A long move gets its extra time from here to its hit, so the clock of the attacks runs slower.
 const SLOW_FROM: f64 = CLASH_AT + 0.2
@@ -201,7 +201,7 @@ priv fn Scene.opening_cues(s: Scene, side: u64) -> Vec<Cue> {
     if strike.kind != .Prompt { return cues }
     cues.push(Cue { at: REVEAL_SECONDS, sound: .Charge, fighter })
     if strike.is_thinking { cues.push(Cue { at: REVEAL_SECONDS, sound: .Think, fighter: 0 }) }
-    if !strike.is_right { cues.push(Cue { at: LAUNCH_AT - DREAM_SECONDS, sound: .Glitch, fighter }) }
+    if !strike.is_right || strike.stunt.replaces_hit() { cues.push(Cue { at: LAUNCH_AT - DREAM_SECONDS, sound: .Glitch, fighter }) }
     cues
 }
 
@@ -251,7 +251,7 @@ pub fn Scene.cues(s: Scene) -> Vec<Cue> {
             let at = s.falls_at(side) ?? s.impact_at()
             cues.push(Cue { at: at + 0.25, sound: .Knockout, fighter })
             if fighter == BUILDER {
-                cues.push(Cue { at: at + BAG_AT, sound: .Pow, fighter: 0 })
+                cues.push(Cue { at: at + TOTE_AT, sound: .Pow, fighter: 0 })
                 cues.push(Cue { at: at + TAG_AT, sound: .Stamp, fighter: 0 })
             }
         }

@@ -35,14 +35,14 @@ test "Hard learns habits: it hits a player who always rests, and is careful with
     assert resting > attacking
 }
 
-/// The fighter at place `number` without the builder, who should lose more often, going round.
+/// The fighter who can win at place `number`, going round.
 priv fn winner_at(number: u64) -> u64 {
-    let able: Vec<u64> = [id for id in 0..FIGHTER_COUNT if !is_builder(id)]
+    let able: Vec<u64> = [id for id in 0..FIGHTER_COUNT if !never_wins(id)]
     able[number % able.len()]
 }
 
-test "one fighter is the builder" {
-    assert [id for id in 0..FIGHTER_COUNT if is_builder(id)].len() == 1
+test "one fighter never wins" {
+    assert [id for id in 0..FIGHTER_COUNT if never_wins(id)].len() == 1
 }
 
 /// Counts wins of side 0 and rounds over many matches, with the fighters going round.

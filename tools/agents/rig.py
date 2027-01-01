@@ -2,7 +2,7 @@
 import math
 from PIL import Image, ImageChops, ImageDraw
 
-W, H, MX, FY, K = 208, 164, 96, 156, 6
+W, H, MX, FY, K = 264, 196, 124, 188, 6
 
 def hexed(c): return tuple(int(c[i:i+2], 16) for i in (1, 3, 5)) + (255,)
 
@@ -22,9 +22,10 @@ def curve(points, closed=True, n=7):
 
 class Art:
     def __init__(s, turn=None):
-        """turn is (degrees, pivot, shift): it moves the whole figure, for flips and falls."""
-        s.im = Image.new("RGBA", (W, H)); s.turn = turn or (0, (0, 0), (0, 0))
+        """turn is (degrees, pivot, shift): it moves the whole figure, for flips and falls. size makes places larger."""
+        s.im = Image.new("RGBA", (W, H)); s.turn = turn or (0, (0, 0), (0, 0)); s.size = 1
     def tf(s, p):
+        p = p[0]*s.size, p[1]*s.size
         g, o, m = s.turn
         if not g: return p[0]+m[0], p[1]+m[1]
         x, y = around(o, g)(p[0]-o[0], p[1]-o[1]); return x+m[0], y+m[1]

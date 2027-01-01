@@ -5,6 +5,19 @@ PINK=("#ff2e74","#ff7aa6","#b91a50"); BLACK=("#2b2b33","#474754","#17171c"); BD=
 SKIN=("#e0a878","#f6c79c","#b07a50"); SKD=("#b07a50",)
 HAIR=("#1e1c28","#3b3a52","#100f17"); GOLD="#e0ae3e"; GD="#c9962f"; BELT=("#7a4a2c","#9c6640","#5a3320"); INK="#0a0a12"; HOT=("#ff2e74","#ffb3cc","#ffffff")
 
+# Poses are written for a smaller figure. Her limbs and her places are this much longer, her head is not.
+TALL=1.27
+ARM,LEG=12.5*TALL,20*TALL
+def grown(p):
+    """The pose for her real height."""
+    def far(q): return (q[0]*TALL,q[1]*TALL)+tuple(q[2:])
+    p={k:far(v) if k in ("hip","neck","foot","foot_far","near","far") else v for k,v in p.items()}
+    if p.get("turn"): g,o,m=p["turn"]; p["turn"]=(g,far(o),far(m))
+    return p
+def large(a,paint):
+    """What she holds and hits is placed in the same numbers as her pose."""
+    a.size=TALL; paint(a); a.size=1
+
 def boot(a,ankle,ang,far=False):
     f=around(ankle,ang)
     a.poly([f(-2.9,-4),f(2.6,-4),f(2.9,-1),f(7.8,2),f(8.1,4),f(2,4),f(1,2.4),f(-.4,2.4),f(-.4,4),f(-3.2,4)],BD if far else BLACK)
@@ -20,8 +33,8 @@ def glove(a,h,e,tones,open_=False):
 def sleeve(a,s,e,h,tones,pt):
     """Pushed up: the sleeve ends below the elbow, with a stripe along it and a pink cuff."""
     c=(e[0]+(h[0]-e[0])*.34,e[1]+(h[1]-e[1])*.34)
-    a.tube([c,h],[4.4,3.6],SKIN if tones is NAVY else SKD)
-    m=a.tube([s,e,c],[7.6,7,6],tones,dark=2)
+    a.tube([c,h],[5.2,3.8],SKIN if tones is NAVY else SKD)
+    m=a.tube([s,e,c],[8.4,6.8,5.8],tones,dark=2)
     a.line((s[0]-.4,s[1]),(e[0]-.4,e[1]),pt[0],1,m)
     d=(e[0]+(h[0]-e[0])*.46,e[1]+(h[1]-e[1])*.46); a.tube([c,d],[6,5.6],pt,dark=1)
 
@@ -59,24 +72,24 @@ def glasses(a,at,tilt,mood,slip):
     f=around(at,tilt); a.stamp(FRAME if slip else GLASSES,tone,f(0,slip),tilt,5.5,2.5 if slip else 3.5)
 
 def draw(p):
-    a=Art(p.get("turn")); b=Body(p)
-    if p.get("under"): p["under"](a)
+    p=grown(p); a=Art(p.get("turn")); b=Body(p)
+    if p.get("under"): large(a,p["under"])
     T=b.torso; n=b.neck; tilt=p.get("tilt",0)
     head=(n[0]+1.4+b.up[0]*8,n[1]-9.4); f=around(head,tilt)
     tail(a,head,tilt,p.get("sway",0),p.get("lift",0),p.get("flat"))
-    s=T(2.8,.92); e,h=joint(s,p["far"],12.5,12.5,p.get("fb",1))
+    s=T(2.8,.92); e,h=joint(s,p["far"],ARM,ARM,p.get("fb",1))
     if not p.get("far_front"): sleeve(a,s,e,h,ND,PINK); glove(a,h,e,PINK)
     for foot,off,tr,far in ((p["foot_far"],3,BD,True),(p["foot"],-2.4,BLACK,False)):
-        ank=(foot[0],foot[1]-4); hp=T(off,.03); k,an=joint(hp,ank,20,20,-1); mid=((k[0]+an[0])/2-.4,(k[1]+an[1])/2)
-        m=a.tube([hp,(k[0]*.4+hp[0]*.6,k[1]*.4+hp[1]*.6),k,mid,(an[0],an[1]-1.5)],[11.4,10.4,8,7.6,6],tr)
+        ank=(foot[0],foot[1]-4); hp=T(off,.03); k,an=joint(hp,ank,LEG,LEG,-1); mid=(k[0]*.66+an[0]*.34-1,k[1]*.66+an[1]*.34)
+        m=a.tube([hp,(k[0]*.4+hp[0]*.6,k[1]*.4+hp[1]*.6),k,mid,(an[0],an[1]-1.5)],[10.6,10.4,6.8,7.6,4.8],tr)
         if not far:
             a.line((hp[0]-1,hp[1]+2),(k[0]-1,k[1]),PINK[0],1,m); a.line((k[0]-1,k[1]),(an[0]-1,an[1]-3),PINK[0],1,m)
             c=(k[0]*.62+hp[0]*.38,k[1]*.62+hp[1]*.38); a.poly([(c[0]-4,c[1]-3),(c[0]+1,c[1]-3),(c[0]+1,c[1]+3),(c[0]-4,c[1]+3)],("#363641","#474754","#17171c"),dark=0)
         boot(a,an,foot[2] if len(foot)>2 else 0,far)
     # high-neck top, belt and what hangs on it
-    a.poly([T(-5,.8),T(5.6,.8),T(5.2,.4),T(6.6,-.04),T(-6.8,-.06),T(-4.6,.36)],BLACK,smooth=True)
+    a.poly([T(-5.4,.8),T(6.4,.8),T(4.6,.38),T(6,-.04),T(-6,-.06),T(-4,.34)],BLACK,smooth=True)
     a.tube([T(.6,.92),T(1.6,1.2)],[5.4,4.8],BLACK)
-    a.poly([T(-5.6,.14),T(5.9,.16),T(6.4,.02),T(-6.4,0)],BELT,dark=1); a.dot(*T(3,.09),GOLD); a.dot(*T(4,.09),GOLD); a.dot(*T(3,.05),GD)
+    a.poly([T(-5,.14),T(5.2,.16),T(5.9,.04),T(-5.9,.02)],BELT,dark=1); a.dot(*T(3,.09),GOLD); a.dot(*T(4,.09),GOLD); a.dot(*T(3,.05),GD)
     for r,c in ((3.2,"#17171c"),(2,"#3a3a46")): a.tube([T(6.4,-.06)]*2,[r*2,r*2],(c,),dark=0)
     a.dot(*T(6.4,-.2),GOLD); a.dot(*T(8.4,-.12),GOLD)
     # cropped bomber, worn open: the front side hangs or flies past the black top
@@ -84,9 +97,9 @@ def draw(p):
     a.poly([T(4.4,1.0),T(6.6,.88),T(8.4+fl*.6,.62),T(8+fl,.36-fl*.004),T(5.4+fl*.5,.32)],ND,dark=0)
     a.line(T(8+fl,.38-fl*.004),T(5.4+fl*.5,.33),PINK[0],2)
     if fl: a.poly([T(5.6,.62),T(6+fl*.62,.44),T(5.2+fl*.5,.37),T(5,.4)],PINK,dark=0)
-    m=a.poly([T(-7,.88),T(-2.4,1.02),T(.6,1.02),T(.2,.8),T(-.6,.6),T(-1.4,.38),T(-6.2,.38),T(-7.6,.62)],NAVY,smooth=True,dark=3)
+    m=a.poly([T(-8.2,.9),T(-2.4,1.04),T(.6,1.02),T(.2,.8),T(-.6,.6),T(-1.4,.42),T(-5.4,.42),T(-7.8,.66)],NAVY,smooth=True,dark=3)
     a.line(T(.8,.98),T(-.9,.42),"#d9c9a0")
-    a.poly([T(-6.4,.46),T(-1.2,.47),T(-1.6,.36),T(-6,.35)],PINK,dark=1)
+    a.poly([T(-5.8,.49),T(-1.2,.5),T(-1.6,.41),T(-5.4,.4)],PINK,dark=1)
     a.poly([T(-3.4,1.1),T(1.2,1.1),T(1.4,.9),T(-.4,.86),T(-3.8,.98)],PINK,dark=1)
     a.line(T(5,1.02),T(6,.84),PINK[0])
     # receipt printer on the near hip
@@ -101,21 +114,21 @@ def draw(p):
     if not p.get("bare"): glasses(a,head,tilt,p.get("mood","calm"),p.get("slip",0))
     for u,v in ((-4,3),(-5,4),(-5,5),(-4,6),(-3,5),(-3,4)): a.dot(*f(u,v),GOLD if v<5 else GD)
     if p.get("far_front"): sleeve(a,s,e,h,ND,PINK); glove(a,h,e,PINK)
-    s=T(-3.6,.9); e,h=joint(s,p["near"],12.5,12.5,p.get("nb",1)); sleeve(a,s,e,h,NAVY,PINK); glove(a,h,e,BLACK)
-    if p.get("over"): p["over"](a)
+    s=T(-3.6,.9); e,h=joint(s,p["near"],ARM,ARM,p.get("nb",1)); sleeve(a,s,e,h,NAVY,PINK); glove(a,h,e,BLACK)
+    if p.get("over"): large(a,p["over"])
     a.turn=(0,(0,0),(0,0))
-    if p.get("props"): p["props"](a)
+    if p.get("props"): large(a,p["props"])
     a.outline(INK)
-    if p.get("fx"): p["fx"](a)
+    if p.get("fx"): large(a,p["fx"])
     return a.im
 
 def idle(n=8):
-    """Feet wide, weight on the back leg, hips and shoulders tilted against each other, the pink fist ready."""
+    """A boxer: feet wide, knees soft, chest up, both fists ready and the pink one in front."""
     o=[]
     for i in range(n):
         w=math.sin(i/n*math.tau); q=w*.8
-        o.append(draw(dict(hip=(-3,-42),neck=(-1.4,-65-q),bow=2,hips=.32,shoulders=-.26,foot=(-9,0),foot_far=(15,0,-3),
-            near=(-9,-47-q*.4),nb=1,far=(16,-61-q),fb=1,far_front=True,sway=1+w*1.2,tilt=0,mood="blink" if i==5 else "calm")))
+        o.append(draw(dict(hip=(-1,-41.8-q*.3),neck=(1.4,-65-q),bow=2.6,hips=.1,shoulders=-.1,foot=(-11,0),foot_far=(14,0),
+            near=(6,-56.6-q*.6),nb=1,far=(17,-62.6-q),fb=1,far_front=True,sway=1+w*1.2,tilt=0,mood="blink" if i==5 else "calm")))
     return o
 
 def attack(rows=False):
@@ -182,7 +195,7 @@ def knockout():
 GREY=("#8b93a3","#b3bac7","#646c7c"); GREYD=("#6f7787","#8b93a3","#525a69")
 def dummy(x,g=0,dy=0,lean=0,bound=0,arms=0):
     """A plain practice partner for previews, on a layer of its own. bound is how many turns of cable hold it."""
-    a=Art((g,(0,-44),(x,dy))); t=lambda u,v:(u-lean*v,-42-24*v)
+    a=Art((g,(0,-44),(x*TALL,dy))); t=lambda u,v:(u-lean*v,-42-24*v)
     a.tube([t(1.5,0),(0,-22),(-6,-3)],[9,7,5],GREYD); a.tube([t(-1.5,0),(5,-22),(6,-3)],[10,7.6,5.4],GREY)
     a.tube([(-7,-2),(-12,-1.4)],[4.4,3.6],GREYD); a.tube([(5,-2),(0,-1.4)],[4.6,3.8],GREY)
     if bound: a.tube([t(-5,.85),t(-6.6,.4),t(-3,.05)],[6,5,4],GREY)
@@ -197,7 +210,7 @@ def wind(a,t,bound):
         p,q=t(-7.6,.34+i*.2),t(7.4,.42+i*.2); a.line(p,q,"#17171c",2); a.dot((p[0]+q[0])/2,(p[1]+q[1])/2-.6,"#6a6a80"); a.dot(p[0]+3,p[1]-.4,GOLD)
 def wraps(x,g=0,dy=0,lean=0,bound=0,arms=0):
     """Only the turns of cable, which the game draws over whoever is held."""
-    a=Art((g,(0,-44),(x,dy))); wind(a,lambda u,v:(u-lean*v,-42-24*v),bound); return a.im
+    a=Art((g,(0,-44),(x*TALL,dy))); wind(a,lambda u,v:(u-lean*v,-42-24*v),bound); return a.im
 
 def whip(*pts,tip=True,grip=True):
     """The cable in the air: one pixel of twisted jacket inside the outline, with a small gold plug at the end."""
@@ -209,7 +222,7 @@ def whip(*pts,tip=True,grip=True):
     return paint
 def hold(x,g=0,dy=0):
     """Where the cable meets the wraps on the partner, and a point just before it."""
-    f=around((0,-44),g); p=f(-5,-12); return p[0]+x,p[1]+dy
+    f=around((0,-44),g); p=f(-5,-12); return p[0]/TALL+x,(p[1]+dy)/TALL
 def ftrail(c,r,a0,a1): return swoosh(c,r,a0,a1,("#ffffff","#ff9dbd","#ff2e74"),9)
 def crack(x,y,r=17): return burst((x,y),r,HOT,False)
 def shown(rows):
@@ -238,7 +251,7 @@ def double_rows():
     return [
      (with_(WIND,under=whip((-19,-81),(-36,-96),(-56,-88),(-66,-64))),P()),
      (with_(OVER,under=whip((7,-87),(-8,-112),(-38,-120),(-62,-100))),P()),
-     (with_(LASH,far=(38,-67),props=whip((39,-68),(52,-74),(64,-74),(75,-76)),fx=crack(76,-78,15)),P(75,9,0,lean=-6,arms=5)),
+     (with_(LASH,far=(38,-63),props=whip((39,-64),(52,-68),(64,-67),(75,-65)),fx=crack(76,-66,15)),P(75,9,0,lean=-6,arms=5)),
      (with_(LASH,hip=(7,-35),neck=(9,-56),far=(28,-78),sway=8,props=whip((28,-80),(20,-106),(-6,-116),(-30,-98))),P(76,9,0,arms=3)),
      (with_(WIND,hip=(0,-36),neck=(-2,-57),foot=(-18,0),foot_far=(20,0),far=(-22,-46),fb=-1,sway=2,under=whip((-23,-46),(-42,-40),(-60,-24),(-78,-30))),P(76,4,0)),
      (with_(OVER,hip=(6,-34),neck=(8,-55),foot_far=(24,0),far=(19,-32),fb=1,sway=8,props=whip((20,-31),(4,-16),(-18,-8),(-40,-14))),P(76)),
@@ -298,8 +311,8 @@ def backflip_rows():
     return [
      (low,P(60)),
      (flying(-14,-1,-9,foot=(-4,-3,30),foot_far=(3,-3,30),near=(-7,-88),far=(10,-87),sway=-3),P(60)),
-     (flying(-58,-2,-15,foot=(4,-16,0),foot_far=(9,-3,-20),near=(-14,-60),far=(9,-88),sway=6),P(60)),
-     (flying(-101,4,-13,**kick,sway=10,fx=both(ftrail((2,-65),56,84,-14),crack(57,-80,18))),P(61,16,-6,lean=-7,arms=5)),
+     (flying(-58,-2,-10,foot=(4,-16,0),foot_far=(9,-3,-20),near=(-14,-60),far=(9,-88),sway=6),P(60)),
+     (flying(-101,4,-5,**kick,sway=10,fx=both(ftrail((2,-57),56,84,-14),crack(57,-72,18))),P(61,16,-6,lean=-7,arms=5)),
      (flying(-150,-4,-22,**TUCK,sway=12),P(64,26,-8,lean=-5,arms=5)),
      (flying(-212,-10,-26,**TUCK,sway=12),P(64,54,0,arms=4)),
      (flying(-275,-13,-20,**TUCK,sway=10),P(67,84,26)),
@@ -314,8 +327,8 @@ def frontflip_rows():
      (flying(16,-2,-14,foot=(-10,-4,40),foot_far=(12,-24,0),near=(-4,-88),far=(12,-86),sway=4),P(66)),
      (flying(75,2,-32,**TUCK,sway=8),P(66)),
      (flying(145,6,-38,**TUCK,sway=10),P(66)),
-     (flying(207,10,-28,**axe,sway=12,fx=ftrail((10,-80),54,-150,-62)),P(66)),
-     (flying(254,14,-11,**axe,sway=12,fx=both(ftrail((13,-64),56,-120,-14),crack(63,-82,19))),P(70,-14,0,lean=12,arms=-2)),
+     (flying(207,10,-22,**axe,sway=12,fx=ftrail((10,-74),54,-150,-62)),P(66)),
+     (flying(254,14,-1,**axe,sway=12,fx=both(ftrail((13,-54),56,-120,-14),crack(63,-72,19))),P(70,-14,0,lean=12,arms=-2)),
      (flying(308,8,-9,foot=(8,-14,0),foot_far=(8,-3,-10),sway=10),P(70,-40,8,lean=8)),
      (dict(hip=(20,-27),neck=(28,-48),bow=0,foot=(8,0),foot_far=(35,0),near=(10,-40),nb=1,far=(43,-46),fb=1,far_front=True,sway=-3,lift=6,flare=3,turn=(0,(0,0),(-28,0))),P(63,-90,36)),
      (with_(DRAW,hip=(10,-39),neck=(11,-61),foot=(0,0),foot_far=(27,0),near=(4,-45),far=(29,-61),sway=1,turn=(0,(0,0),(-26,0))),P(63,-90,36)),

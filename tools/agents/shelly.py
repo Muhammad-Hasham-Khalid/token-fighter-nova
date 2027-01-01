@@ -5,7 +5,7 @@ TEE=("#f4f6f8","#ffffff","#bcc6cf")
 BLACK=("#23262e","#4a505d","#121419"); BDARK=("#181b21","#31363f","#0c0e12")
 BOOT=("#8a5230","#bd7c4b","#5a321b"); BOOTD=("#693d23","#8c5735","#442512")
 SKIN=("#f9dccb","#fff0e6","#d9ab95"); SKD=("#e3b9a3",)
-HAIR=("#6530a3","#8f5bd0","#3f1c75"); HAIRD=("#4c237f","#7343ae","#32155e"); TIE=("#1f9a5c",); LEATHER=("#b8733d","#e0a063","#7d4822"); GOLD=("#ffd24a","#fff1b0","#c98f1c")
+HAIR=("#6530a3","#8f5bd0","#3f1c75"); HAIRD=("#4c237f","#7343ae","#32155e"); TIE=("#1f9a5c",); CANVAS=("#1d5a3c","#34845b","#103a27"); STRAP=("#f0e2c0","#fff6df","#b9a477"); GOLD=("#ffd24a","#fff1b0","#c98f1c")
 GUM=("#ff8fc0","#ffd0e4","#e0629c"); MINT=("#ffffff","#a9ecca","#3fae7c"); INK="#140f1f"
 
 def boot(a,ankle,ang,tones):
@@ -14,12 +14,16 @@ def boot(a,ankle,ang,tones):
     a.poly([f(-3.1,-7),f(2.9,-7),f(3,-1),f(7.6,1.4),f(8,4),f(-3.4,4)],tones)
     a.poly([f(-1,-6.6),f(1,-6.6),f(.6,-2),f(-.6,-2)],BLACK,dark=0); a.line(f(-3,3.7),f(7.6,3.7),"#2b1710")
 
-def handbag(a,grip,ang,full=True):
+def tote(a,grip,ang,full=True):
+    """A soft canvas tote with long cream straps, a receipt and a rubber duck on top, and a smiling patch. No letter on it."""
     f=around(grip,ang)
-    for p,q in (((0,-.5),(-4.6,2.6)),((-4.6,2.6),(-5.4,8)),((0,-.5),(4.6,2.6)),((4.6,2.6),(5.4,8))) if full else (): a.line(f(*p),f(*q),LEATHER[2],2)
-    a.poly([f(-7.4,7),f(7.4,7),f(9,19),f(7.6,20.4),f(-7.6,20.4),f(-9,19)],LEATHER,dark=3)
-    a.poly([f(-7.6,7),f(7.6,7),f(7.2,12.4),f(0,14.6),f(-7.2,12.4)],BOOT,dark=1)
-    a.poly([f(-1.4,13),f(1.4,13),f(1.4,16),f(-1.4,16)],GOLD,dark=0)
+    for x,c in ((1.2,STRAP[2]),(0,STRAP[0])) if full else ():
+        a.line(f(0,0),f(-5+x,12),c); a.line(f(0,0),f(5+x,12),c)
+    if full: a.tube([f(-3,14),f(-4,9)],[3,3],("#fbfdfa","#ffffff","#c9d2ce")); a.tube([f(3,13),f(3.4,10)],[4.4,4.4],GOLD)
+    if full: a.dot(*f(4.4,9.6),"#1c1424"); a.dot(*f(6.2,10.6),"#ff8a3c")
+    m=a.poly([f(-8.4,12),f(0,13.2),f(8.4,12),f(9.4,25),f(7.4,30),f(-7.4,30),f(-9.4,25)],CANVAS,dark=3)
+    a.line(f(-8,14.4),f(8,14.4),STRAP[0],1,m)
+    a.stamp(("rrrrrrr","rwrrrwr","rwrrrwr","rrrrrrr","rwrrrwr","rrwwwrr","rrrrrrr"),{"r":"#f0705a","w":"#fff4e0"},f(0,22),ang,3.5,3.5)
 
 def phone(a,hand,ang):
     f=around(hand,ang); a.poly([f(-2.4,-7),f(2.2,-7),f(2.2,2),f(-2.4,2)],("#2c3442","#7f8da3","#171c26"),dark=1)
@@ -60,7 +64,7 @@ def draw(p):
     T=b.torso; n=b.neck; tilt=p.get("tilt",0); held=p.get("bag")
     head=(n[0]+1.2+b.up[0]*8+p.get("nod",0), n[1]-9.4)
     hair_back(a,head,tilt,p.get("sway",0))
-    if held and p.get("bag_back"): handbag(a,*held)
+    if held and p.get("bag_back"): tote(a,*held)
     is_near=held and math.dist(p["near"],held[0])<=math.dist(p["far"],held[0])
     # far arm
     s=T(2.4,.93); e,h=joint(s,p["far"],12,12,p.get("fb",1)); f=((h[0]-e[0])/12,(h[1]-e[1])/12)
@@ -85,7 +89,7 @@ def draw(p):
     if gum:
         m=around(head,tilt)(5+gum*.45,4); a.tube([m,m],[gum,gum],GUM,dark=1)
         if gum>4: a.dot(m[0]+1,m[1]-1,"#ffffff")
-    if held and not p.get("bag_back"): handbag(a,*held)
+    if held and not p.get("bag_back"): tote(a,*held)
     s=T(-3.6,.92); e,h=joint(s,p["near"],12,12,p.get("nb",1)); u=(h[0]-e[0],h[1]-e[1]); g=(h[0]+u[0]*.14,h[1]+u[1]*.14)
     if held and not is_near: phone(a,(g[0]+.6,g[1]),12)
     a.tube([s,e,h],[7.2,5.4,4.2],JACKET); a.tube([h,(h[0]+u[0]*.05,h[1]+u[1]*.05)],[4.6,4.2],JACKET[2:],dark=0); a.tube([g,g],[4,4],SKIN,dark=1)
@@ -117,8 +121,8 @@ def attack():
     P=[
      dict(hip=(-3,-39),neck=(-5,-61),bow=2,hips=.2,shoulders=.3,foot=(-11,0),foot_far=(11,0),near=(-21,-43),nb=1,far=(12,-62),fb=1,bag=((-22.5,-41.5),14),sway=0,mood="calm"),
      dict(hip=(-8,-36),neck=(-14,-56),bow=3,hips=.3,shoulders=.45,foot=(-15,0),foot_far=(12,0,-8),near=(-34,-62),nb=1,far=(6,-66),fb=1,bag=((-36,-63),100),sway=-4,mood="calm",tilt=-6),
-     dict(hip=(1,-38),neck=(0,-61),bow=4,hips=-.1,shoulders=-.3,foot=(-17,-1.2,8),foot_far=(15,0),near=(-5,-84),nb=1,far=(14,-56),fb=1,bag=((-5.5,-87),200),bag_back=True,sway=6,mood="grin",tilt=0,fx=swoosh((-3,-66),43,175,258,MINT)),
-     dict(hip=(10,-31),neck=(19,-51),bow=2,hips=-.2,shoulders=.25,foot=(-21,-1.5,10),foot_far=(27,0),near=(41,-56),nb=1,far=(-3,-50),fb=1,bag=((43.5,-56),283),sway=14,mood="grin",tilt=0,fx=swoosh((14,-52),51,235,351,MINT)),
+     dict(hip=(1,-38),neck=(0,-61),bow=4,hips=-.1,shoulders=-.3,foot=(-17,-1.2,8),foot_far=(15,0),near=(-5,-84),nb=1,far=(14,-56),fb=1,bag=((-5.5,-87),200),bag_back=True,sway=6,mood="grin",tilt=0,fx=swoosh((-3,-66),50,175,258,MINT)),
+     dict(hip=(10,-31),neck=(19,-51),bow=2,hips=-.2,shoulders=.25,foot=(-21,-1.5,10),foot_far=(27,0),near=(41,-56),nb=1,far=(-3,-50),fb=1,bag=((43.5,-56),283),sway=14,mood="grin",tilt=0,fx=swoosh((14,-52),58,235,351,MINT)),
      dict(hip=(11,-30),neck=(24,-47),bow=1,hips=-.2,shoulders=.4,foot=(-20,-1.5,10),foot_far=(28,0),near=(41,-34),nb=-1,far=(2,-47),fb=1,bag=((42,-33),328),sway=10,mood="grin",tilt=10),
      dict(hip=(2,-39),neck=(5,-61),bow=1.6,hips=.2,shoulders=0,foot=(-10,0),foot_far=(14,0),near=(18,-44),nb=-1,far=(-4,-46),fb=1,bag=((19,-42),6),sway=3,mood="calm"),
     ]
@@ -130,7 +134,7 @@ def duck(x,y,g=0):
     return lambda a: a.stamp(rows,{"y":"#ffd24a","k":"#1c1424","o":"#ff8a3c"},(x,y),g,3,2.5)
 def slip(x,y,g=0):
     return lambda a: a.stamp(("wwww","wggw","wwww","wgww","wwww"),{"w":"#ffffff","g":"#9fb0aa"},(x,y),g,2,2.5)
-def bag(grip,ang,full=True): return lambda a: handbag(a,grip,ang,full)
+def bag(grip,ang,full=True): return lambda a: tote(a,grip,ang,full)
 def sold_out(x,y):
     """The price tag that ends the match for her."""
     S=("rrrrrrrrrrrrrrrrrrr","rwwwrwwwrwrrrwwrrr","rwrrrwrwrwrrrwrwrr","rwwwrwrwrwrrrwrwrr","rrrwrwrwrwrrrwrwrr","rwwwrwwwrwwwrwwrrr","rrrrrrrrrrrrrrrrrrr",
@@ -155,9 +159,9 @@ def backflip():
      dict(hip=(-1,-45),neck=(-5,-67),bow=3,foot=(-3,-6,34),foot_far=(4,-6,34),near=(-9,-90),nb=1,far=(9,-82),fb=1,bag=((-10,-93),172),bag_back=True,sway=-3,mood="grin"),
      fly(-62,-6,-22,(10,-20,10),(17,-24,10)),
      fly(-122,-6,-30,(12,-26,10),(18,-30,10)),
-     fly(-185,-2,-32,(10,-24,10),(17,-28,10),fx=swoosh((-2,-84),40,185,70,MINT)),
-     fly(-235,6,-28,(4,-14,20),(12,-20,10),fx=swoosh((6,-80),48,140,45,MINT)),
-     fly(-280,12,-20,(-6,-4,30),(3,-6,20),fx=both(swoosh((12,-72),48,110,-6,MINT),burst((68,-83),17,GOLDY,False))),
+     fly(-185,-2,-32,(10,-24,10),(17,-28,10),fx=swoosh((-2,-84),46,185,70,MINT)),
+     fly(-235,6,-28,(4,-14,20),(12,-20,10),fx=swoosh((6,-80),56,140,45,MINT)),
+     fly(-280,12,-20,(-6,-4,30),(3,-6,20),fx=both(swoosh((12,-72),54,110,-6,MINT),burst((74,-83),17,GOLDY,False))),
      fly(-325,12,-10,(-4,-8,20),(8,-10,10)),
      dict(hip=(4,-29),neck=(14,-49),bow=1,foot=(-4,0),foot_far=(17,0),near=(32,-40),nb=-1,far=(-6,-44),fb=1,bag=((33.5,-38),-8),sway=-3,mood="grin"),
      dict(hip=(-1,-42),neck=(1,-64),bow=1.6,hips=.2,foot=(-6,0),foot_far=(12,0),near=(-7,-46),nb=1,far=(13,-45),fb=1,bag=((14,-43),0),bag_back=True,sway=1,mood="grin"),
@@ -167,10 +171,10 @@ def backflip():
 def own_goal():
     P=[
      dict(hip=(-8,-36),neck=(-14,-56),bow=3,hips=.3,shoulders=.45,foot=(-15,0),foot_far=(12,0,-8),near=(-34,-62),nb=1,far=(6,-66),fb=1,bag=((-36,-63),100),sway=-4,mood="grin"),
-     dict(hip=(9,-33),neck=(17,-53),bow=2,hips=-.2,shoulders=.25,foot=(-19,-1.5,10),foot_far=(25,0),near=(39,-52),nb=1,far=(-5,-52),fb=1,bag=((41,-52),290),sway=14,mood="grin",fx=swoosh((12,-54),50,225,352,MINT)),
-     dict(hip=(6,-37),neck=(12,-59),bow=1,foot=(-13,-1.5,10),foot_far=(20,0),near=(30,-72),nb=1,far=(-6,-50),fb=1,bag=((31,-74),215),sway=6,mood="calm",fx=swoosh((14,-66),38,80,-52,MINT)),
-     dict(hip=(1,-40),neck=(3,-62),bow=1,foot=(-9,0),foot_far=(14,0),near=(20,-76),nb=1,far=(9,-43),fb=1,bag=((21,-80),118),sway=0,mood="ouch",fx=swoosh((8,-76),27,-10,-95,MINT)),
-     dict(hip=(-3,-39),neck=(-4,-61),bow=2,hips=.2,foot=(-10,0),foot_far=(12,0),near=(18,-70),nb=1,far=(12,-60),fb=1,bag=((22,-73),84),sway=-5,mood="ouch",fx=both(burst((4,-74),19,GOLDY,False)),props=both(bag((22,-73),88),duck(20,-96,20))),
+     dict(hip=(9,-33),neck=(17,-53),bow=2,hips=-.2,shoulders=.25,foot=(-19,-1.5,10),foot_far=(25,0),near=(39,-52),nb=1,far=(-5,-52),fb=1,bag=((41,-52),290),sway=14,mood="grin",fx=swoosh((12,-54),56,225,345,MINT)),
+     dict(hip=(6,-37),neck=(12,-59),bow=1,foot=(-13,-1.5,10),foot_far=(20,0),near=(30,-72),nb=1,far=(-6,-50),fb=1,bag=((31,-74),215),sway=6,mood="calm",fx=swoosh((14,-66),44,80,-52,MINT)),
+     dict(hip=(1,-40),neck=(3,-62),bow=1,foot=(-9,0),foot_far=(14,0),near=(22,-73),nb=1,far=(9,-43),fb=1,bag=((24,-79),128),sway=0,mood="ouch",fx=swoosh((8,-76),34,-10,-95,MINT)),
+     dict(hip=(-3,-39),neck=(-4,-61),bow=2,hips=.2,foot=(-10,0),foot_far=(12,0),near=(18,-70),nb=1,far=(12,-60),fb=1,bag=((22,-73),84),sway=-5,mood="ouch",fx=both(burst((4,-74),19,GOLDY,False)),props=both(bag((22,-73),84),duck(20,-96,20))),
      dict(hip=(-6,-37),neck=(-13,-57),bow=3,hips=.3,foot=(-14,0),foot_far=(12,-3,-18),near=(6,-46),nb=-1,far=(6,-70),fb=1,bag=((7,-44),-24),sway=-7,mood="ouch",tilt=-14,props=both(duck(31,-84,60),slip(20,-92,30))),
      dict(hip=(-4,-38),neck=(-7,-60),bow=2,hips=.2,foot=(-11,0),foot_far=(10,0),near=(5,-47),nb=-1,far=(2,-76),fb=1,bag=((6,-45),0),sway=-2,mood="ouch",tilt=-8,fx=stars((-7,-82),0),props=duck(34,-3,0)),
      dict(hip=(-3,-39),neck=(-4,-61),bow=2,hips=.2,foot=(-10,0),foot_far=(11,0),near=(6,-46),nb=-1,far=(16,-68),fb=1,bag=((7,-44),0),sway=0,mood="grin",fx=stars((-4,-84),1.1),props=duck(34,-3,0)),
@@ -188,7 +192,7 @@ def rest():
     o=[]
     for i in range(8):
         b=math.sin(i/8*math.tau)*1.3
-        o.append(draw(dict(hip=(-9,-38),neck=(3,-56-b),bow=-2-b*.4,hips=.1,foot=(-9,0),foot_far=(9,0),near=(2,-27),nb=-1,far=(12,-28),fb=-1,bag=((24,-20.5),0),sway=-7,mood="blink" if i in (2,3,4) else "calm",
+        o.append(draw(dict(hip=(-9,-38),neck=(3,-56-b),bow=-2-b*.4,hips=.1,foot=(-9,0),foot_far=(9,0),near=(2,-27),nb=-1,far=(12,-28),fb=-1,bag=((27,-30),0),sway=-7,mood="blink" if i in (2,3,4) else "calm",
             fx=(lambda a,k=i:[a.dot(14+k%4,-72-k%4+u,"#9fe0ff") for u in (0,1,2)]))))
     return o
 
@@ -213,10 +217,10 @@ def knockout():
      fall(-90,36,-11),
      fall(-84,36,-14),
      fall(-90,36,-11,props=bag((-44,-100),350)),
-     fall(-90,36,-11,props=bag((-39,-30),180)),
-     fall(-90,36,-11,props=bag((-39,6.5),180,False)),
-     fall(-90,36,-11,props=both(bag((-39,6),177,False),sold_out(-20,-62))),
-     fall(-90,36,-11,props=both(bag((-39,6.5),180,False),sold_out(-22,-22))),
+     fall(-90,36,-11,props=bag((-39,-24),180)),
+     fall(-90,36,-11,props=bag((-39,13),180,False)),
+     fall(-90,36,-11,props=both(bag((-39,12),177,False),sold_out(-20,-62))),
+     fall(-90,36,-11,props=both(bag((-39,13),180,False),sold_out(-22,-22))),
     ]
     return [draw(p) for p in P]
-MOVES=(("Walk",walk,95),("Handbag swing",attack,130),("Backflip hit",backflip,95),("Misses and hits herself",own_goal,150),("Guard",guard,120),("Rest",rest,140),("Getting hit",hit,130),("Knockout",knockout,150))
+MOVES=(("Walk",walk,95),("Tote swing",attack,130),("Backflip hit",backflip,95),("Misses and hits herself",own_goal,150),("Guard",guard,120),("Rest",rest,140),("Getting hit",hit,130),("Knockout",knockout,150))

@@ -75,7 +75,7 @@ def main():
     save_prop("fax", spex.fax(0, -40))
     save_prop("page", spex.sheet(0, -40))
     # Where whoever she holds is in each frame of the cable flip: ahead of her, turned, and below the floor line.
-    held = [list(place) for _, (place, _) in spex.flip_rows()]
+    held = [[round(x * spex.TALL), turn, down] for _, ((x, turn, down), _) in spex.flip_rows()]
     (folder / "held.json").write_text(json.dumps(held) + "\n")
     print(f"Sheets of {W} x {H}, with the feet at {MX}, {FY}")
 

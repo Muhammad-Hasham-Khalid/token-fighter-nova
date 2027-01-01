@@ -40,7 +40,7 @@ priv fn flash_of(scene: Scene, side: u64, clock: f64) -> u32 {
     0
 }
 
-/// The builder hides behind her handbag for a guard and leans on her knees to rest. Spex takes her glasses
+/// The builder hides behind her tote for a guard and leans on her knees to rest. Spex takes her glasses
 /// off. The others stand still.
 priv fn waiting_action(scene: Scene, side: u64, clock: f64) -> Action {
     let strike = scene.report.strikes[side]

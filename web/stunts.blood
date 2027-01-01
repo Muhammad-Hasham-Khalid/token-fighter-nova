@@ -319,15 +319,6 @@ pub fn draw_act_in_front(mut c: Canvas, scene: Scene, m: Moment, round: u64) {
     }
 }
 
-/// Her own prompts have a text for what goes wrong. When one goes well, nobody expected it.
-priv fn success_of(prompt: engine.Prompt) -> str {
-    match prompt.template % 3 {
-        0 => "It worked! She checked twice, to be sure."
-        1 => "Done! And this time it is really done."
-        _ => "It works! Somebody take a picture."
-    }
-}
-
 /// What the line below the fighters says: a fact check, or what became of a prompt.
 priv fn toast_of(scene: Scene, clock: f64) -> str {
     let text = ""
@@ -335,7 +326,6 @@ priv fn toast_of(scene: Scene, clock: f64) -> str {
         let strike = scene.report.strikes[side]
         if strike.kind == .Prompt && !strike.stunt.replaces_hit() && clock >= scene.judged_at() {
             if strike.stunt == .None { if !strike.is_right { text = fact_check(scene.fighters[side]) } }
-            else if strike.stunt == .Solved && scene.fighters[side] == BUILDER { text = success_of(strike.prompt) }
             else { text = strike.prompt.result() }
         }
     }

@@ -51,22 +51,24 @@ models.
 `wrongLine` is what a fighter says when it makes something up, and `factCheck` is what is true. How each one
 moves meanwhile is in `web/daydream.blood`.
 
-## The fighter who hallucinates most
+## The fighter who never wins
 
 Shelly is a friendly parody of eager AI agents that build online stores. She says yes to everything, starts at once,
-and her plans go a little wrong. She has the least health, the lowest index and by far the highest hallucination
-rate. She wins about one match in four between equal players:
+and her plans go a little wrong. She has the least health, the lowest index and by far the highest
+hallucination rate, and she cannot win, also when a person plays her:
 
-- When she gets a prompt right, it hits like any other.
-- When she hallucinates on one of her own prompts in `engine/data/builder-cards.json`, most of them become stunts, which
-  happen before the attacks and take the place of her hit: a payment app that is sent back and ends her match at any
-  health, a button that runs away, damage on Net 30 terms. The others are wrong answers with a small surprise at the end.
-- A knockout with a wrong answer leaves the other fighter at the smallest health. The win is saved as a draft, the
-  draft fails to publish, and she knocks herself out. A knockout with a right answer is a real win.
-- Her skill, Live Edit, makes right answers hit 25% harder. A wrong one swings the handbag back into her own face
-  for half of the hit.
+- A hit of hers that should knock the other fighter out leaves it at the smallest health. The win is saved as a
+  draft, the draft fails to publish, and she knocks herself out.
+- At the round limit the other fighter wins, whatever the health is.
+- Shelly against Shelly has no winner.
+- Her skill, Live Edit, swings the tote back into her own face for half of each hit that lands.
 
-Only she gets those prompts, and she gets no others. Her rules are in `engine/builder.blood`.
+Only she gets the prompts in `engine/data/builder-cards.json`, and she gets no others. Most of them are stunts,
+which happen before the attacks and take the place of her hit: a payment app that is sent back and ends her match at any
+health, a button that runs away, damage on Net 30 terms. The others are ordinary prompts with a small surprise at the end:
+abandoned carts, quote requests, a stock count that almost agrees.
+Her rules are in `engine/builder.blood`, and `engine/builder_tests.blood` proves over many seeds that she never
+wins.
 
 ## The agent who gets it done
 
@@ -100,7 +102,7 @@ of real answers.
 | --- | --- |
 | `scripts/setup.sh` | Installs the pinned Blood compiler in `.toolchain/`. Run it once. |
 | `scripts/test.sh` | Type check, lint and all tests |
-| `python3 scripts/balance.py [matches]` | Plays every pair of fighters and reports win rates. `--tune` adjusts health. Shelly has a range of her own, 15% to 35%, and is never tuned. |
+| `python3 scripts/balance.py [matches]` | Plays every pair of fighters and reports win rates. `--tune` adjusts health. Shelly is left out of both, because she never wins. |
 | `scripts/build.sh` | Builds the site into `dist/`. Commit the result. |
 | `uv run -q tools/bake_art.py` | Packs `art/` into `web/public/atlas.png`. Needed only when the art changes. |
 | `uv run -q tools/agents/draw_agents.py` | Draws the sprites of Shelly and Spex in `art/`. Run `tools/bake_art.py` after it. |
@@ -129,7 +131,7 @@ repository to a Worker named `token-fighter-nova`, leave the build command empty
 - `balance/`: the match simulator behind `scripts/balance.py`.
 - `web/`: screens, input and drawing. `web/writing.blood` and `web/public/writer.js` are the text box.
 - `web/stance.blood`: where a fighter is and which of its own moves it does at each moment of a round.
-- `web/acts.blood`, `web/stunts.blood` and `web/draft.blood`: when the stunts of Shelly happen, what they look like, and a win that never gets published.
+- `web/acts.blood`, `web/stunts.blood` and `web/draft.blood`: when the stunts of Shelly happen, what they look like, and her win that never gets published.
 - `web/daydream.blood`: how each fighter hallucinates.
 - `web/signature.blood` and `web/public/fighter-sounds.js`: the colors, words and sounds of each fighter's moves, and which attack Spex uses.
 - `art/`: source sprites, sounds and fonts. Authors and licences are in `art/CREDITS.md`.
