@@ -1,7 +1,7 @@
 namespace engine
 
 priv fn rival(skill: Skill) -> Fighter {
-    Fighter { name: "rival", hp: 100.0, context: 1000.0, index: 61.0, kilo_tokens: 47.0, price: 7.3, skill }
+    Fighter { name: "rival", hp: 100.0, context: 1000.0, index: 61.0, hallucination: 8.0, kilo_tokens: 47.0, price: 7.3, skill }
 }
 
 priv fn acts(kind: Kind, tokens: f64) -> Attack {
@@ -54,11 +54,27 @@ test "a wrong answer still wins a clash by its size" {
     assert damage(Attack { is_right: false, ..sends(9000.0) }, sends(4000.0)) > 0.0
 }
 
-test "a clever fighter is right more often, and everyone finds hard prompts harder" {
-    let clever = rival(.Volta)
-    let simple = Fighter { index: 19.0, ..clever }
-    for is_hard in [true, false] { assert clever.chance_right(is_hard, QUICK) > simple.chance_right(is_hard, QUICK) }
-    assert simple.chance_right(false, QUICK) > simple.chance_right(true, QUICK)
+test "the rate of a fighter decides how often it is wrong, and hard prompts go wrong 2.5 times as often" {
+    let me = rival(.Volta)
+    assert is_near(me.chance_right(false, QUICK), 0.92) && is_near(me.chance_right(true, QUICK), 0.8)
+    let dreamer = Fighter { hallucination: 60.0, ..me }
+    assert is_near(dreamer.chance_right(false, QUICK), 0.4) && is_near(dreamer.chance_right(true, QUICK), 0.1)
+}
+
+test "everyone hallucinates but Spex, and everyone who does has something to say" {
+    for id in 0..FIGHTER_COUNT {
+        let who = fighter(id)
+        let is_spex = who.skill == .AllByHand
+        assert (who.hallucination == 0.0) == is_spex && who.hallucination < 50.0
+        assert persona(id).wrong_line.is_empty() == is_spex && persona(id).fact_check.is_empty() == is_spex
+        assert (who.chance_right(true, QUICK) == 1.0) == is_spex
+    }
+}
+
+test "Live Edit makes a right answer stronger, and never a wrong one" {
+    let nothing = acts(.Nothing, 0.0)
+    assert is_near(gain(sends(4000.0), nothing, .LiveEdit), 1.25)
+    assert is_near(gain(Attack { is_right: false, ..sends(4000.0) }, nothing, .LiveEdit), 1.0)
 }
 
 test "5-7-5 doubles the hit of a small answer only" {

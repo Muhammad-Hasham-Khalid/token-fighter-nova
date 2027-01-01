@@ -24,7 +24,8 @@ counts, and so does how much a model has to think. A one-word question can take 
   while you type. The same idea works only once in a match, and here the energy also pays for the thinking.
 - One prompt drops each round. A queue holds six, and a full one gets no more until you use one.
 - Thinking mode opens at 8 energy and costs 3 more. It makes four times the thinking and half of the mistakes.
-- A wrong answer (a hallucination) does 40% of the damage.
+- A wrong answer (a hallucination) does 40% of the damage. Each fighter has its own rate, and a hard prompt goes
+  wrong 2.5 times as often as an easy one. The screen shows what the fighter made up, and then a fact check.
 - Guard costs nothing and halves the hit. Rest takes the full hit and gives 5 energy on top of the 1 of each round.
 - Health is the context window of the model. At 40% or less a fighter overclocks, which switches on its own
   skill. An empty window is a knockout.
@@ -37,31 +38,42 @@ counts, and so does how much a model has to think. A one-word question can take 
 R opens the text box for your own prompt. Training shows the likely tokens of each prompt. M mutes, F turns shake and flash off, Z is full screen,
 Esc goes back to the title. Taps and clicks work too, except with two players.
 
-## The fighter who never wins
+## Where the hallucination rates come from
+
+`hallucination` in `engine/data/fighters.json` is in percent. The rates are inspired by the public
+[hallucination leaderboard of Vectara](https://github.com/vectara/hallucination-leaderboard), as it was on November
+30, 2026. It measures how often a model adds something to a summary that is not in the text. It says nothing
+about other kinds of mistakes, and other benchmarks put the models in another order. Where the
+leaderboard has no row for the current version, the fighter has the rate of an older version, and where it has
+none at all, the average of its house. The rates of Shelly (45%) and Spex (0%) are made up, because they are no
+models.
+
+`wrongLine` is what a fighter says when it makes something up, and `factCheck` is what is true. How each one
+moves meanwhile is in `web/daydream.blood`.
+
+## The fighter who hallucinates most
 
 Shelly is a friendly parody of eager AI agents that build online stores. She says yes to everything, starts at once,
-and her plans go a little wrong. She has the least health and the lowest index, and she cannot win, also
-when a person plays her:
+and her plans go a little wrong. She has the least health, the lowest index and by far the highest hallucination
+rate. She wins about one match in four between equal players:
 
-- A hit of hers that should knock the other fighter out leaves it at the smallest health. The win is saved as a
-  draft, the draft fails to publish, and she knocks herself out.
-- At the round limit the other fighter wins, whatever the health is.
-- Shelly against Shelly has no winner.
-- Her skill, Live Edit, swings the tote back into her own face for half of each hit that lands.
+- When she gets a prompt right, it hits like any other.
+- When she hallucinates on one of her own prompts in `engine/data/builder-cards.json`, most of them become stunts, which
+  happen before the attacks and take the place of her hit: a payment app that is sent back and ends her match at any
+  health, a button that runs away, damage on Net 30 terms. The others are wrong answers with a small surprise at the end.
+- A knockout with a wrong answer leaves the other fighter at the smallest health. The win is saved as a draft, the
+  draft fails to publish, and she knocks herself out. A knockout with a right answer is a real win.
+- Her skill, Live Edit, makes right answers hit 25% harder. A wrong one swings the tote back into her own face
+  for half of the hit.
 
-Only she gets the prompts in `engine/data/builder-cards.json`, and she gets no others. Most of them are stunts,
-which happen before the attacks and take the place of her hit: a payment app that is sent back and ends her match at any
-health, a button that runs away, damage on Net 30 terms. The others are ordinary prompts with a small surprise at the end:
-abandoned carts, quote requests, a stock count that almost agrees.
-Her rules are in `engine/builder.blood`, and `engine/builder_tests.blood` proves over many seeds that she never
-wins.
+Only she gets those prompts, and she gets no others. Her rules are in `engine/builder.blood`.
 
 ## The agent who gets it done
 
 Spex works for Extend Commerce, which allowed its name and hers in this game. She is good at her job, so none
 of Shelly's rules hold for her. Only she gets the prompts in `engine/data/spex-cards.json`, which are B2B problems
-with a real answer: contract prices, quotes, stock, freight. They are ordinary prompts with no stunts, and when her
-answer is right the screen says what it solved.
+with a real answer: contract prices, quotes, stock, freight. They are ordinary prompts with no stunts. She is the
+only one who never hallucinates, and the screen says what each answer solved.
 
 She has nine attacks and the others have two. She opens with a power punch, a low jab or a cable strike. A large answer
 ends with an uppercut, a backflip kick, a front flip kick, a double cable strike, a hold with the cable that flips the
@@ -88,7 +100,7 @@ of real answers.
 | --- | --- |
 | `scripts/setup.sh` | Installs the pinned Blood compiler in `.toolchain/`. Run it once. |
 | `scripts/test.sh` | Type check, lint and all tests |
-| `python3 scripts/balance.py [matches]` | Plays every pair of fighters and reports win rates. `--tune` adjusts health. Shelly is left out of both, because she never wins. |
+| `python3 scripts/balance.py [matches]` | Plays every pair of fighters and reports win rates. `--tune` adjusts health. Shelly has a range of her own, 15% to 35%, and is never tuned. |
 | `scripts/build.sh` | Builds the site into `dist/`. Commit the result. |
 | `uv run -q tools/bake_art.py` | Packs `art/` into `web/public/atlas.png`. Needed only when the art changes. |
 | `uv run -q tools/agents/draw_agents.py` | Draws the sprites of Shelly and Spex in `art/`. Run `tools/bake_art.py` after it. |
@@ -117,7 +129,8 @@ repository to a Worker named `token-fighter-nova`, leave the build command empty
 - `balance/`: the match simulator behind `scripts/balance.py`.
 - `web/`: screens, input and drawing. `web/writing.blood` and `web/public/writer.js` are the text box.
 - `web/stance.blood`: where a fighter is and which of its own moves it does at each moment of a round.
-- `web/acts.blood`, `web/stunts.blood` and `web/draft.blood`: when the stunts of Shelly happen, what they look like, and her win that never gets published.
+- `web/acts.blood`, `web/stunts.blood` and `web/draft.blood`: when the stunts of Shelly happen, what they look like, and a win that never gets published.
+- `web/daydream.blood`: how each fighter hallucinates.
 - `web/signature.blood` and `web/public/fighter-sounds.js`: the colors, words and sounds of each fighter's moves, and which attack Spex uses.
 - `art/`: source sprites, sounds and fonts. Authors and licences are in `art/CREDITS.md`.
 - `tools/`: the data generator, the art and sound packers, and the drawings of the two agents in `tools/agents/`. They are outside the workspace, because the workspace needs their output.

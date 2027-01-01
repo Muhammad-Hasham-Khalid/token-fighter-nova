@@ -18,10 +18,10 @@ priv fn row(label: str, tally: Tally) -> str {
     out
 }
 
-/// Two or more fighters who can all win. The builder never does, so she would only bend the numbers.
-priv fn contenders() -> Vec<u64> { [id for id in 0..engine.FIGHTER_COUNT if !engine.never_wins(id)] }
+/// The fighters who should win half of their matches. The builder should win only some of hers.
+priv fn contenders() -> Vec<u64> { [id for id in 0..engine.FIGHTER_COUNT if !engine.is_builder(id)] }
 
-/// One fighter against all who can win.
+/// One fighter against all of the contenders.
 priv fn fighter_rows(id: u64, count: u64) -> str {
     let rows = ""
     for foe in contenders() {

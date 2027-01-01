@@ -10,9 +10,9 @@ pub enum Skill {
     AllByHand
 }
 
-/// What goes wrong when the builder answers one of her own prompts. The rules are in builder.blood.
-/// None is any other prompt, and Plain is one of hers that just hits. Solved is a prompt of Spex, who is
-/// good at her job, so it just hits too.
+/// What the builder makes of one of her own prompts when she hallucinates. The rules are in builder.blood.
+/// None is any other prompt, and Plain is one of hers that is just a wrong answer. Solved is a prompt that
+/// went well: every one of Spex, who is good at her job, and each one that the builder gets right.
 @derive(Copy, Eq, Show)
 pub enum Stunt {
     None, Plain, Rejected, RunawayButton, LockedCheckout, NetThirty, PriceLeak, Import, MinimumOrder, UnsentEmail
@@ -30,6 +30,8 @@ pub struct Fighter {
     /// The size of the context window in thousands of tokens. The screen shows health in these.
     pub context: f64
     pub index: f64
+    /// How often it makes something up, in percent of the answers to easy prompts. 0 for Spex, who is no model.
+    pub hallucination: f64
     pub kilo_tokens: f64
     pub price: f64
     pub skill: Skill
@@ -47,6 +49,8 @@ pub struct Persona {
     pub long_line: view str
     pub guard_line: view str
     pub rest_line: view str
+    pub wrong_line: view str
+    pub fact_check: view str
     pub win_line: view str
     pub lose_line: view str
 }

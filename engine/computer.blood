@@ -96,8 +96,11 @@ priv fn View.attack(v: View, action: u64) -> Attack { v.side.attack(action_pick(
 
 /// The average share of the damage that is left after right and wrong answers.
 priv fn View.accuracy(v: View, action: u64) -> f64 {
-    let chance = v.side.chance_right(action_pick(action))
-    chance + (1.0 - chance) * WRONG_SHARE
+    let pick = action_pick(action)
+    let chance = v.side.chance_right(pick)
+    let .Some(slot) = pick.slot() else { return chance }
+    // A stunt of the builder takes the place of her hit.
+    chance + (if v.side.queue[slot].stunt().replaces_hit() { 0.0 } else { (1.0 - chance) * WRONG_SHARE })
 }
 
 priv fn View.cost(v: View, action: u64) -> u64 {

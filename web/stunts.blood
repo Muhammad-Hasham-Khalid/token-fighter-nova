@@ -319,14 +319,25 @@ pub fn draw_act_in_front(mut c: Canvas, scene: Scene, m: Moment, round: u64) {
     }
 }
 
-/// The prompt that the last toast is about, and what it says.
+/// Her own prompts have a text for what goes wrong. When one goes well, nobody expected it.
+priv fn success_of(prompt: engine.Prompt) -> str {
+    match prompt.template % 3 {
+        0 => "It worked! She checked twice, to be sure."
+        1 => "Done! And this time it is really done."
+        _ => "It works! Somebody take a picture."
+    }
+}
+
+/// What the line below the fighters says: a fact check, or what became of a prompt.
 priv fn toast_of(scene: Scene, clock: f64) -> str {
     let text = ""
     for side in 0u64..2 {
         let strike = scene.report.strikes[side]
-        // Spex solves nothing with a wrong answer.
-        let has_result = strike.stunt == .Plain || (strike.stunt == .Solved && strike.is_right)
-        if strike.kind == .Prompt && has_result && clock >= scene.judged_at() { text = strike.prompt.result() }
+        if strike.kind == .Prompt && !strike.stunt.replaces_hit() && clock >= scene.judged_at() {
+            if strike.stunt == .None { if !strike.is_right { text = fact_check(scene.fighters[side]) } }
+            else if strike.stunt == .Solved && scene.fighters[side] == BUILDER { text = success_of(strike.prompt) }
+            else { text = strike.prompt.result() }
+        }
     }
     for i in 0..scene.report.act_count {
         let act = scene.report.acts[i]
@@ -337,7 +348,7 @@ priv fn toast_of(scene: Scene, clock: f64) -> str {
     text
 }
 
-/// What became of a prompt of the builder or of Spex, in one line below the fighters.
+/// That line, in its box.
 pub fn draw_toast(mut c: Canvas, scene: Scene, clock: f64) {
     let text = toast_of(scene, clock)
     if text.is_empty() { return }

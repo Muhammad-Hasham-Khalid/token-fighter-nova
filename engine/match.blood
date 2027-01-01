@@ -66,7 +66,7 @@ pub struct Strike {
     pub damage: f64
     /// What the answer would hit for without anyone in the way.
     pub raw: f64
-    /// What the builder does to herself with a hit, because of Live Edit.
+    /// What the builder does to herself with a wrong answer, because of Live Edit.
     pub recoil: f64
     pub stunt: Stunt
     /// The builder could not do anything, because she lay under her import.
@@ -167,8 +167,6 @@ pub fn Side.chance_right(s: Side, pick: Pick) -> f64 {
     let .Some(slot) = pick.slot() else { return 1.0 }
     let me = fighter(s.fighter)
     if s.is_overclocked() && me.skill == .Masterwork { return 1.0 }
-    // A stunt goes wrong in its own way.
-    if s.queue[slot].stunt().replaces_hit() { return 1.0 }
     me.chance_right(s.queue[slot].card().is_hard, s.mode_of(pick))
 }
 
@@ -199,7 +197,6 @@ pub fn energy_income(skill: Skill, kind: Kind, is_overclocked: bool) -> u64 {
 }
 
 priv fn Match.judge(m: Match) -> Outcome {
-    for side in 0u64..2 { if never_wins(m.sides[side].fighter) { return m.judge_builder(side) } }
     let is_down = [m.sides[0].hp <= 0.0, m.sides[1].hp <= 0.0]
     if is_down[0] && is_down[1] { return .Draw }
     if is_down[0] { return .Won(1) }
@@ -209,13 +206,6 @@ priv fn Match.judge(m: Match) -> Outcome {
     let b = m.sides[1].hp_share()
     if a == b { return .Draw }
     if a > b { .Won(0) } else { .Won(1) }
-}
-
-/// A match with the builder on `side`: she loses it, and two of them both lose.
-priv fn Match.judge_builder(m: Match, side: u64) -> Outcome {
-    let is_over = m.sides[0].hp <= 0.0 || m.sides[1].hp <= 0.0 || m.round >= LAST_ROUND
-    if !is_over { return .Playing }
-    if never_wins(m.sides[1 - side].fighter) { .Draw } else { .Won(1 - side) }
 }
 
 /// Only one written prompt can wait in the queue.
@@ -257,10 +247,9 @@ pub fn Match.resolve(mut m: Match, wanted: [Pick; 2]) -> RoundReport {
             report.strikes[side].damage = 0.0
             report.strikes[side].recoil = 0.0
         }
-        ledger.hit(side, report.strikes[side].damage)
+        ledger.hit(side, report.strikes[side].damage, report.strikes[side].is_right)
     }
     for side in 0..2 { if report.strikes[side].recoil > 0.0 { ledger.hurt(side, report.strikes[side].recoil) } }
-    ledger.close()
     report.is_draft = ledger.is_draft
     for side in 0..2 { m.settle(side, report.strikes[side], ledger.hp[side]) }
     for side in 0..2 { m.leave_behind(side, report.strikes[side]) }
@@ -279,7 +268,8 @@ priv fn Match.play_acts(mut m: Match, mut report: RoundReport, mut ledger: Ledge
             let invoice = m.sides[side].invoices[i]
             if invoice.due == m.round && !ledger.is_over() {
                 m.sides[side].invoices[i] = Invoice { due: 0, amount: 0.0 }
-                ledger.hit(side, invoice.amount)
+                // The terms were made up, so a knockout with them is too.
+                ledger.hit(side, invoice.amount, false)
                 report.add_act(Act { side, is_invoice: true, stunt: .None, amount: invoice.amount, hp: ledger.hp })
             }
         }
@@ -319,13 +309,16 @@ priv fn Match.settle(mut m: Match, side: u64, strike: Strike, hp: f64) {
 priv fn strike_of(s: Side, pick: Pick, mine: Throw, foe: Attack) -> Strike {
     let me = mine.attack
     let slot = pick.slot() ?? 0
-    let stunt: Stunt = if me.kind == .Prompt { s.queue[slot].stunt() } else { .None }
+    let own: Stunt = if me.kind == .Prompt { s.queue[slot].stunt() } else { .None }
+    // The builder only pulls a stunt when she hallucinates.
+    let stunt: Stunt = if own != .None && me.is_right { .Solved } else { own }
+    let raw = if stunt.replaces_hit() { Attack { is_right: true, ..me }.raw_damage() } else { me.raw_damage() }
     let hit = if stunt.replaces_hit() { 0.0 } else { damage(me, foe) }
     Strike {
         kind: me.kind, prompt: s.queue[slot], is_overclocked: me.is_overclocked, tokens: me.tokens,
         thinking_tokens: mine.tokens.thinking,
         cost: if me.kind == .Prompt { s.cost_of(slot, me.is_thinking) } else { 0 },
-        is_thinking: me.is_thinking, slot, is_right: me.is_right, damage: hit, raw: me.raw_damage(),
-        recoil: if me.uses(.LiveEdit) { hit * LIVE_EDIT_SHARE } else { 0.0 }, stunt, is_buried: s.is_buried,
+        is_thinking: me.is_thinking, slot, is_right: me.is_right, damage: hit, raw,
+        recoil: if me.uses(.LiveEdit) && !me.is_right { hit * LIVE_EDIT_SHARE } else { 0.0 }, stunt, is_buried: s.is_buried,
     }
 }

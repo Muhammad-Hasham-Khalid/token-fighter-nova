@@ -89,6 +89,9 @@ priv fn draw_share(mut c: Canvas, box: Region, share: f64, color: u32) {
     c.gradient(box.x + 1, box.y + 1, fill, box.height - 2, mix(color, WHITE, 80), mix(color, INK, 50))
 }
 
+/// A rate such as 9.8%, without a needless zero.
+pub fn rate_text(percent: f64) -> str { "${std.text.show(percent).replace(".0", "")}%" }
+
 priv fn draw_trait(mut c: Canvas, x: i64, y: i64, label: str, share: f64, color: u32) {
     c.text(.Small, x, y, label, INK)
     draw_share(mut c, Region { x: x + 66, y: y + 6, width: 112, height: 12 }, share, color)
@@ -126,7 +129,7 @@ priv fn Game.draw_detail(g: Game, mut c: Canvas) {
     draw_trait(mut c, left, box.y + 230, "Memory", who.hp / HEALTHIEST, GUARD)
     draw_trait(mut c, right, box.y + 230, "Talk", who.talk_factor() / MOST_TALK, SKY)
     draw_trait(mut c, left, box.y + 254, "Thrift", (THIRSTIEST - who.thirst()) / THIRST_SPAN, GOLD)
-    draw_trait(mut c, right, box.y + 254, "Accuracy", who.chance_right(true, engine.QUICK), EMBER)
+    c.text(.Small, right, box.y + 254, "Hallucinates ${rate_text(who.hallucination)}", INK)
     c.panel(Region { x: box.x + 12, y: box.y + 290, width: box.width - 28, height: 98 }, 0xffb56b, GLOW, INK)
     c.text(.Small, box.x + 24, box.y + 294, "OVERCLOCK, when 40% of the context is left", INK)
     c.text(.Label, box.x + 24, box.y + 313, voice.skill_name.to_owned(), INK)
@@ -155,12 +158,9 @@ pub fn Game.result_title(g: Game) -> str {
             if g.mode == .Watch { return "${engine.fighter(g.fighters[side]).name} WINS" }
             if side == 0 { "YOU WIN" } else { "COMPUTER WINS" }
         }
-        _ => if g.is_mirror() { "NOBODY WINS" } else { "DRAW" }
+        _ => "DRAW"
     }
 }
-
-/// Two builders against each other.
-priv fn Game.is_mirror(g: Game) -> bool { g.fighters[0] == BUILDER && g.fighters[1] == BUILDER }
 
 priv fn Game.has_draft(g: Game, side: u64) -> bool { g.scene is .Some(scene) && scene.report.is_draft[side] }
 
@@ -182,12 +182,11 @@ pub fn Game.draw_ending(g: Game, mut c: Canvas) {
         let x = if side == 0 { ENDING_X } else { WIDTH - ENDING_X }
         Sprite { action, clock: if action == .Idle { g.time } else { 10.0 }, x, ..g.sprite(side) }.draw(mut c)
         let voice = engine.persona(g.fighters[side])
-        // A win in draft is the only kind of win that the builder ever talks about.
-        draw_bubble(mut c, x, 258, if has_won || g.has_draft(side) { voice.win_line.to_owned() } else { voice.lose_line.to_owned() })
+        let line = if has_won { voice.win_line.to_owned() } else if g.has_draft(side) { DRAFT_LINE.clone() } else { voice.lose_line.to_owned() }
+        draw_bubble(mut c, x, 258, line)
     }
     c.shout(.Title, WIDTH / 2, 12, g.ending_reason(), DANGER)
     c.shout(.Shout, WIDTH / 2, 54, g.result_title(), WHITE)
-    if g.is_mirror() { c.shout(.Label, WIDTH / 2, 140, MIRROR_TEXT, GOLD) }
     g.draw_totals(mut c)
     g.draw_reward(mut c)
     let labels: [str; 2] = ["REMATCH", "MENU"]
@@ -264,7 +263,7 @@ priv fn rule_at(index: u64) -> Rule {
         4 => Rule { heading: "THINKING MODE", color: SKY, text: "Opens at 8 energy and costs 3 more. The model thinks four times as long and is wrong half as often. Best for puzzles, not for long texts." }
         5 => Rule { heading: "WRITE YOUR OWN", color: GLOW, text: "Against the computer, press R and write a prompt. It joins your queue. Once every 4 rounds, and never the same idea twice." }
         6 => Rule { heading: "CONTEXT IS HEALTH", color: DANGER, text: "Every hit fills the context window of the other model. When yours is full, you are out. At 40% left your Overclock skill turns on." }
-        _ => Rule { heading: "HALLUCINATIONS", color: EMBER, text: "Hard prompts go wrong more often. A wrong answer still wins a clash by its length, but hits for only 40%." }
+        _ => Rule { heading: "HALLUCINATIONS", color: EMBER, text: "Each model has its own rate, inspired by a public benchmark. Hard prompts go wrong 2.5 times as often. A wrong answer hits for only 40%." }
     }
 }
 

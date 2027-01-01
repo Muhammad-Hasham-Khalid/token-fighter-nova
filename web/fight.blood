@@ -6,7 +6,6 @@ const FLASH_SECONDS: f64 = 0.06
 /// Low enough that the fighter is still there behind the white.
 const FLASH_AMOUNT: u32 = 120
 const HIT_WORD_SECONDS: f64 = 1.2
-const DOUBT_SECONDS: f64 = 0.6
 pub const BUBBLE_BOTTOM: i64 = 262
 /// What someone says from under a pile of cartons.
 const BURIED_LINE: str = "Mmpf. Still importing."
@@ -18,12 +17,6 @@ pub fn Game.sprite(g: Game, side: u64) -> Sprite {
         is_alternate: side == 1 && g.fighters[0] == g.fighters[1],
         ..Sprite.standing(g.fighters[side], FIGHTER_X[side], FLOOR_Y, facing_of(side), clock)
     }
-}
-
-/// True while a fighter with a wrong answer flickers.
-priv fn is_glitching(scene: Scene, side: u64, clock: f64) -> bool {
-    let strike = scene.report.strikes[side]
-    strike.kind == .Prompt && !strike.is_right && clock >= LAUNCH_AT - DOUBT_SECONDS && clock < LAUNCH_AT + 0.1
 }
 
 /// The light around a fighter: its skill, or thinking mode while the answer grows.
@@ -68,13 +61,14 @@ priv fn Game.draw_fighter_in_show(g: Game, mut c: Canvas, scene: Scene, side: u6
         action, clock: if stance.action == .Idle { g.time } else { stance.clock }, x: stance.x, facing: stance.facing,
         aura: if stance.action == .Down { .None } else { aura_of(scene, side, moment) },
         flash: if g.is_calm { 0 } else { flash_of(scene, side, clock) },
-        glitch: if is_glitching(scene, side, moment) { 6 + (std.f64.sin(clock * 40.0) * 6.0).to_i64() } else { 0 },
         ..g.sprite(side)
     }
     if hold is .Some(held) {
         // A knockout goes on to its own pictures once the cable lets go.
         let is_down = stance.action == .Down
         Sprite { action: if is_down { .Down } else { .Hurt }, clock: if is_down { stance.clock } else { 0.1 }, x: held.x, lift: held.lift, turn: held.turn, ..sprite }.draw(mut c)
+    } else if scene.dream(side, moment) is .Some(since) && !g.is_calm {
+        dreaming(sprite, since).draw(mut c)
     } else {
         sprite.draw(mut c)
     }
@@ -216,7 +210,8 @@ priv fn draw_words(mut c: Canvas, scene: Scene, side: u64, moment: f64) {
     if scene.moment(moment).is_some() || moment >= scene.finale_at() { return }
     let clock = scene.fight_clock(moment)
     let since_hit = clock - IMPACT_AT
-    if clock < LAUNCH_AT - DOUBT_SECONDS { return draw_bubble(mut c, FIGHTER_X[side], BUBBLE_BOTTOM, spoken_line(scene, side)) }
+    if scene.dream(side, moment) is .Some(since) { return draw_dream(mut c, scene, side, since) }
+    if clock < LAUNCH_AT - DREAM_SECONDS { return draw_bubble(mut c, FIGHTER_X[side], BUBBLE_BOTTOM, spoken_line(scene, side)) }
     if !scene.is_attacking(side) || since_hit >= HIT_WORD_SECONDS { return }
     // The words of Live Edit need the same place.
     let has_recoil = strike.recoil > 0.0 && since_hit >= RECOIL_DELAY

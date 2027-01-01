@@ -26,6 +26,9 @@ const FULL_THINKING: f64 = 2.0
 const FIXED_SPREAD: f64 = 0.06
 const OPEN_SPREAD: f64 = 0.24
 const THINKING_SPREAD: f64 = 0.3
+/// A hard prompt goes wrong this many times as often as an easy one, but never more often than MOST_DOUBT.
+const HARD_DOUBT: f64 = 2.5
+const MOST_DOUBT: f64 = 0.9
 /// The part of the wrong answers that is left with thinking.
 const THINK_DOUBT: f64 = 0.5
 pub const MAX_ENERGY: u64 = 14
@@ -43,6 +46,7 @@ const VOLTA_SHARE: f64 = 0.5
 const ECLIPSE_PASS: f64 = 0.25
 const LONG_HAUL_PASS: f64 = 0.75
 const SAGA_THINKING: f64 = 1.3
+const LIVE_EDIT_BONUS: f64 = 1.25
 
 /// What changes how a fighter answers the same prompt.
 @derive(Copy)
@@ -111,17 +115,18 @@ pub fn Fighter.base_damage(f: Fighter, tokens: f64) -> f64 {
     DAMAGE_SCALE * std.f64.pow(tokens, DAMAGE_POWER) * f.quality()
 }
 
+/// How often an answer is right. The rest are hallucinations.
 pub fn Fighter.chance_right(f: Fighter, is_hard: bool, mode: Mode) -> f64 {
-    let share = f.index / BEST_INDEX
-    let chance = if is_hard { 0.5 + 0.42 * share } else { 0.8 + 0.18 * share }
-    if mode.is_thinking { 1.0 - (1.0 - chance) * THINK_DOUBT } else { chance }
+    let doubt = std.f64.min(f.hallucination / 100.0 * (if is_hard { HARD_DOUBT } else { 1.0 }), MOST_DOUBT)
+    1.0 - doubt * (if mode.is_thinking { THINK_DOUBT } else { 1.0 })
 }
 
 /// Damage before the other side has any say in it.
 pub fn Attack.raw_damage(a: Attack) -> f64 {
     if a.kind != .Prompt { return 0.0 }
     let is_small_poem = a.uses(.FiveSevenFive) && a.tokens < SMALL_ANSWER
-    let bonus = if is_small_poem { SMALL_ANSWER_BONUS } else { 1.0 }
+    let has_live_edit = a.uses(.LiveEdit) && a.is_right
+    let bonus = if is_small_poem { SMALL_ANSWER_BONUS } else if has_live_edit { LIVE_EDIT_BONUS } else { 1.0 }
     a.fighter.base_damage(a.tokens) * bonus * (if a.is_right { 1.0 } else { WRONG_SHARE })
 }
 

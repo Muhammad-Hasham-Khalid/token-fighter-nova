@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the balance test on all processor cores and prints the result. With --tune it also moves
 the health of each fighter in engine/data/fighters.json until the win rates are even.
-The builder never wins, so she takes no part in it."""
+The builder should win only some of her matches, so she has a range of her own and is never tuned."""
 import json, os, pathlib, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -11,7 +11,8 @@ DATA = ROOT / "engine/data/fighters.json"
 LOWEST, HIGHEST = 0.40, 0.60
 # Each kind of action must be worth it this often.
 LEAST_USED = 0.10
-# The skill of the fighter who never wins.
+# The builder wins sometimes.
+BUILDER_LOWEST, BUILDER_HIGHEST = 0.15, 0.35
 BUILDER_SKILL = "LiveEdit"
 TUNE_STEPS = 6
 HEALTH_PER_WIN_SHARE = 45
@@ -30,7 +31,7 @@ QUESTIONS = {
 
 
 def contenders(fighters):
-    """The fighters who can win, as (number, fighter)."""
+    """The fighters who should be even, as (number, fighter)."""
     return [(number, fighter) for number, fighter in enumerate(fighters) if fighter["skill"] != BUILDER_SKILL]
 
 
@@ -93,6 +94,12 @@ def report(pool, matches):
         failures += not is_fair
         names = f"{fighters[worst]['stageName']} {low:.0%}, {fighters[best]['stageName']} {high:.0%}"
         print(f"{fighter['stageName']:18}{fighter['hp']:7}{share:7.1%}   {names}{'' if is_fair else '   NOT FAIR'}")
+    builder = next(number for number, fighter in enumerate(json.loads(DATA.read_text())) if fighter["skill"] == BUILDER_SKILL)
+    rows = run(builder, matches)
+    share = sum(float(row[2]) for row in rows) / len(rows)
+    is_fair = BUILDER_LOWEST <= share <= BUILDER_HIGHEST
+    failures += not is_fair
+    print(f"{'The builder':25}{share:7.1%}   {'ok, she wins sometimes' if is_fair else 'NOT FAIR'}")
     print(f"\nAverage match: {rounds:.1f} rounds. {thoughts:.0%} of the prompts are sent in thinking mode.")
     for name, share in zip(("Prompt", "Guard", "Nothing"), kinds):
         is_used = share >= LEAST_USED

@@ -1,10 +1,19 @@
 /// The show of the builder: her stunts, her endings and the modes that she is in.
 namespace web
 
-/// A round in which the builder on `side` sends her own prompt `index` and the other fighter does `answer`.
+/// A round in which the builder on `side` sends her own prompt `index`, the other fighter does `answer`,
+/// and she hallucinates.
 priv fn stunt_scene(index: u64, side: u64, foe: u64, answer: engine.Pick, foe_hp: f64) -> Scene {
     let fighters: [u64; 2] = if side == 0 { [BUILDER, foe] } else { [foe, BUILDER] }
-    let before = engine.Match.new(index + 1, fighters)
+    for seed in 0u64..200 {
+        let scene = seeded_scene(seed, index, side, fighters, answer, foe_hp)
+        if !scene.report.strikes[side].is_right { return scene }
+    }
+    seeded_scene(0, index, side, fighters, answer, foe_hp)
+}
+
+priv fn seeded_scene(seed: u64, index: u64, side: u64, fighters: [u64; 2], answer: engine.Pick, foe_hp: f64) -> Scene {
+    let before = engine.Match.new(seed, fighters)
     before.sides[side].queue[0] = engine.Prompt { template: engine.TEMPLATE_COUNT + index, variant: 0, thing: 0 }
     for i in 0u64..2 { before.sides[i].energy = engine.MAX_ENERGY }
     before.sides[1 - side].hp = foe_hp
@@ -34,7 +43,7 @@ test "in every stunt both fighters run and never jump, and end at home with thei
     let answers: [engine.Pick; 3] = [.Nothing, .Guard, .Slot(0)]
     for index in 0..engine.OWN_TEMPLATE_COUNT { for side in 0u64..2 { for answer in answers {
         check_show(stunt_scene(index, side, 1, answer, 90.0))
-        // Almost anything wins now, so this is where the drafts come from.
+        // Almost anything knocks out now, so this is where the drafts come from.
         check_show(stunt_scene(index, side, 1, answer, 0.5))
         check_show(stunt_scene(index, side, BUILDER, answer, 0.5))
     } } }
@@ -66,15 +75,12 @@ priv fn index_of(stunt: engine.Stunt) -> u64 {
 
 test "the last screen tells how she lost" {
     let draft = ending_of(stunt_scene(index_of(.Plain), 0, 1, .Nothing, 0.5), .Won(1))
-    assert draft.ending_reason() == DRAFT_TITLE && draft.result_title() != "NOBODY WINS"
+    assert draft.ending_reason() == DRAFT_TITLE
     let rejected = ending_of(stunt_scene(index_of(.Rejected), 0, 1, .Nothing, 90.0), .Won(1))
     assert rejected.ending_reason() == "APP SENT BACK"
-    let mirror = ending_of(stunt_scene(index_of(.Rejected), 0, BUILDER, .Nothing, 90.0), .Draw)
-    assert mirror.result_title() == "NOBODY WINS"
-    assert MIRROR_TEXT == "Nobody wins. Two apps were installed."
 }
 
-test "a win never gets published" {
+test "a win in draft never gets published" {
     for step in 0u64..100 { assert published_share(step.to_f64() * DRAFT_SECONDS / 100.0) < 1.0 }
 }
 
@@ -110,12 +116,28 @@ priv fn play_to_the_end(menu_entry: u64, seed: u64) -> Game {
     g
 }
 
-test "she can be played in every mode, and loses in each of them" {
+test "she can be played in every mode, and each match ends" {
     for menu_entry in [0u64, 1, 2, 3, 5] {
         for seed in 1u64..5 {
             let g = play_to_the_end(menu_entry, seed)
-            assert g.screen == .Ending && g.fighters[0] == BUILDER
-            assert g.bout.outcome == (if g.fighters[1] == BUILDER { engine.Outcome.Draw } else { engine.Outcome.Won(1) })
+            assert g.screen == .Ending && g.fighters[0] == BUILDER && g.bout.outcome != .Playing
         }
+    }
+}
+
+test "every fighter but Spex has a hallucination to show, which starts and ends as the fighter really is" {
+    for fighter in 0..engine.FIGHTER_COUNT {
+        if fighter == SPEX { continue }
+        for seed in 0u64..200 {
+            let before = engine.Match.new(seed, [fighter, 1])
+            before.sides[0].energy = engine.MAX_ENERGY
+            let after = before
+            let scene = Scene.new(before, after.resolve([.Slot(0), .Nothing]), after)
+            assert scene.dream(0, 0.5).is_none() && scene.dream(1, LAUNCH_AT).is_none()
+            assert scene.dream(0, LAUNCH_AT - 0.1).is_none() == scene.report.strikes[0].is_right
+        }
+        let real = Sprite.standing(fighter, 300, 400, 1, 0.0)
+        assert dreaming(real, DREAM_SECONDS).turn == 0.0 && dreaming(real, 0.0).lift == 0
+        assert dreaming(real, 0.4).glitch != 0
     }
 }

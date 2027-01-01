@@ -29,10 +29,11 @@ test "the lines of every fighter fit on the screen" {
     for id in 0..engine.FIGHTER_COUNT {
         let voice = engine.persona(id)
         for line in [
-            voice.intro, voice.short_line, voice.long_line, voice.guard_line, voice.rest_line, voice.win_line, voice.lose_line,
+            voice.intro, voice.short_line, voice.long_line, voice.guard_line, voice.rest_line, voice.win_line, voice.lose_line, voice.wrong_line,
         ] {
             assert Font.Small.wrap(line, BUBBLE_WIDTH).len() <= 3
         }
+        assert Font.Body.width(fact_check(id)) <= TOAST_WIDTH
         assert Font.Small.width(voice.skill_text) <= SKILL_TEXT_WIDTH
         assert Font.Small.wrap(voice.title, 196).len() <= 2
         assert Font.Small.wrap(voice.intro, detail_region().width - 32).len() <= 2

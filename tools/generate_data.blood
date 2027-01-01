@@ -8,6 +8,8 @@ pub struct FighterRow {
     hp: f64
     contextK: f64
     index: f64
+    /// How many of its answers are made up, in percent.
+    hallucination: f64
     kiloTokens: f64
     price: f64
     house: str
@@ -20,6 +22,9 @@ pub struct FighterRow {
     longLine: str
     guardLine: str
     restLine: str
+    /// What it says when it makes something up, and what is true.
+    wrongLine: str
+    factCheck: str
     winLine: str
     loseLine: str
 }
@@ -122,7 +127,7 @@ pub fn fighters_source(rows: Vec<FighterRow>) -> str {
         let row = rows[i]
         let name = quoted(row.stageName)
         out.push("        ${pattern(i, rows.len())} => Fighter { name: $name, hp: ${decimal(row.hp)}, context: ${decimal(row.contextK)}, ")
-        out.push("index: ${decimal(row.index)}, ")
+        out.push("index: ${decimal(row.index)}, hallucination: ${decimal(row.hallucination)}, ")
         out.push("kilo_tokens: ${decimal(row.kiloTokens)}, ")
         out.push("price: ${decimal(row.price)}, skill: .${row.skill} }\n")
     }
@@ -135,6 +140,7 @@ pub fn fighters_source(rows: Vec<FighterRow>) -> str {
         out.push("            intro: ${quoted(row.intro)},\n")
         out.push("            short_line: ${quoted(row.shortLine)}, long_line: ${quoted(row.longLine)},\n")
         out.push("            guard_line: ${quoted(row.guardLine)}, rest_line: ${quoted(row.restLine)},\n")
+        out.push("            wrong_line: ${quoted(row.wrongLine)}, fact_check: ${quoted(row.factCheck)},\n")
         out.push("            win_line: ${quoted(row.winLine)}, lose_line: ${quoted(row.loseLine)},\n        }\n")
     }
     out.push("    }\n}\n")
