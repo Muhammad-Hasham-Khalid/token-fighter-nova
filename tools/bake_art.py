@@ -45,15 +45,15 @@ FIGHTERS = [
     ("medieval-king-pack", 2, 6, ("attack1", 3), ("attack2", 3)),
     ("hero-knight", 3, 11, ("attack1", 3), ("attack2", 3)),
     ("wizard-pack", 2, 6, ("attack1", 4), ("attack2", 5)),
-    ("shelly", 2, 8, ("attack1", 3), ("attack2", 6)),
+    ("shelly", 2, 48, ("attack1", 3), ("attack2", 6)),
     ("spex", 2, 8, ("attack1", 3), ("attack2", 3)),
 ]
-# The fighters that tools/agents draws. A tote or a cable can touch the floor too, so the point between
+# The fighters that tools/agents draws. A handbag or a cable can touch the floor too, so the point between
 # their feet cannot be measured. It comes from tools/agents/rig.py.
 KNOWN_FEET = {"shelly": (96, 156), "spex": (96, 156)}
 # How far from its target the art of an agent stands, in sprite pixels.
 STANDS = {
-    ("shelly", "attack1"): 62, ("shelly", "attack2"): 72,
+    ("shelly", "attack1"): 54, ("shelly", "attack2"): 66,
     ("spex", "attack1"): 57, ("spex", "attack2"): 47, ("spex", "low-jab"): 60, ("spex", "cable-strike"): 77,
     ("spex", "backflip-kick"): 61, ("spex", "front-flip-kick"): 70, ("spex", "double-strike"): 74, ("spex", "cable-flip"): 78,
 }

@@ -63,7 +63,7 @@ rate. She wins about one match in four between equal players:
   health, a button that runs away, damage on Net 30 terms. The others are wrong answers with a small surprise at the end.
 - A knockout with a wrong answer leaves the other fighter at the smallest health. The win is saved as a draft, the
   draft fails to publish, and she knocks herself out. A knockout with a right answer is a real win.
-- Her skill, Live Edit, makes right answers hit 25% harder. A wrong one swings the tote back into her own face
+- Her skill, Live Edit, makes right answers hit 25% harder. A wrong one swings the handbag back into her own face
   for half of the hit.
 
 Only she gets those prompts, and she gets no others. Her rules are in `engine/builder.blood`.

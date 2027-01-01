@@ -124,7 +124,7 @@ priv fn Scene.way_home(s: Scene, side: u64, clock: f64) -> Option<Stance> {
     .Some(on_the_way(glide(s.first_x(side), FIGHTER_X[side], start, start + RECOIL_SECONDS, clock), false, clock, facing))
 }
 
-/// Live Edit: the tote swings on and hits the one who swung it. She stays where she is for a moment.
+/// Live Edit: the handbag swings on and hits the one who swung it. She stays where she is for a moment.
 priv fn Scene.recoil_stance(s: Scene, side: u64, clock: f64) -> Option<Stance> {
     let since = clock - IMPACT_AT - RECOIL_DELAY
     if s.report.strikes[side].recoil <= 0.0 || since < 0.0 || since >= RETURN_AFTER - RECOIL_DELAY { return .None }
