@@ -1,102 +1,77 @@
 """Shelly: all her moves. The game gets them from draw_agents.py."""
 from rig import *
-JACKET=("#1f9a5c","#4fd08c","#126041"); JDARK=("#14714a","#2a9868","#0c4630")
-TEE=("#f4f6f8","#ffffff","#bcc6cf")
-BLACK=("#23262e","#4a505d","#121419"); BDARK=("#181b21","#31363f","#0c0e12")
-BOOT=("#8a5230","#bd7c4b","#5a321b"); BOOTD=("#693d23","#8c5735","#442512")
-SKIN=("#f9dccb","#fff0e6","#d9ab95"); SKD=("#e3b9a3",)
-HAIR=("#6530a3","#8f5bd0","#3f1c75"); HAIRD=("#4c237f","#7343ae","#32155e"); TIE=("#1f9a5c",); CANVAS=("#1d5a3c","#34845b","#103a27"); STRAP=("#f0e2c0","#fff6df","#b9a477"); GOLD=("#ffd24a","#fff1b0","#c98f1c")
-GUM=("#ff8fc0","#ffd0e4","#e0629c"); MINT=("#ffffff","#a9ecca","#3fae7c"); INK="#140f1f"
-
-def boot(a,ankle,ang,tones):
-    """A Chelsea boot: a flat sole and an elastic side."""
-    f=around(ankle,ang)
-    a.poly([f(-3.1,-7),f(2.9,-7),f(3,-1),f(7.6,1.4),f(8,4),f(-3.4,4)],tones)
-    a.poly([f(-1,-6.6),f(1,-6.6),f(.6,-2),f(-.6,-2)],BLACK,dark=0); a.line(f(-3,3.7),f(7.6,3.7),"#2b1710")
+SIZE=.53                                                   # as tall as Queen Q on the screen
+JACKET=("#23a063","#15693f"); JDARK=("#187549","#115535"); JLIGHT="#48c184"
+TEE=("#eef2f4","#b4c0c8")
+LEG=("#485069","#31374a"); LDARK=("#363c50","#262b3a"); LLIGHT="#626b88"
+BOOT=("#96592f","#64381c"); BOOTD=("#71411f","#4c2a14")
+SKIN=("#f5d3c0","#cf9f8a"); SKD=("#d6a892",)
+HAIR=("#7038b4","#482180"); HAIRD=("#54298c","#3a1a66"); TIE=("#23a063",)
+CANVAS=("#2a7350","#1a4c34"); STRAP="#e8d8b0"; PATCH=("#ec7059",)
+GUM=("#ff8fc0",); MINT=("#ffffff","#a9ecca","#3fae7c")
 
 def tote(a,grip,ang,full=True):
-    """A soft canvas tote with long cream straps, a receipt and a rubber duck on top, and a smiling patch. No letter on it."""
+    """A green canvas tote with long cream straps and a plain patch. No letter on it. It lands on her without its straps."""
     f=around(grip,ang)
-    for x,c in ((1.2,STRAP[2]),(0,STRAP[0])) if full else ():
-        a.line(f(0,0),f(-5+x,12),c); a.line(f(0,0),f(5+x,12),c)
-    if full: a.tube([f(-3,14),f(-4,9)],[3,3],("#fbfdfa","#ffffff","#c9d2ce")); a.tube([f(3,13),f(3.4,10)],[4.4,4.4],GOLD)
-    if full: a.dot(*f(4.4,9.6),"#1c1424"); a.dot(*f(6.2,10.6),"#ff8a3c")
-    m=a.poly([f(-8.4,12),f(0,13.2),f(8.4,12),f(9.4,25),f(7.4,30),f(-7.4,30),f(-9.4,25)],CANVAS,dark=3)
-    a.line(f(-8,14.4),f(8,14.4),STRAP[0],1,m)
-    a.stamp(("rrrrrrr","rwrrrwr","rwrrrwr","rrrrrrr","rwrrrwr","rrwwwrr","rrrrrrr"),{"r":"#f0705a","w":"#fff4e0"},f(0,22),ang,3.5,3.5)
+    if full: a.line(f(0,0),f(-5,13),STRAP); a.line(f(0,0),f(5,13),STRAP)
+    a.poly([f(-8.4,12),f(8.4,12),f(9,26),f(7.4,30),f(-7.4,30),f(-9,26)],CANVAS,False)
+    a.line(f(-7.4,14.5),f(7.4,14.5),STRAP)
+    a.poly([f(-2.6,19),f(2.6,19),f(2.6,24.4),f(-2.6,24.4)],PATCH,False)
 
-def phone(a,hand,ang):
-    f=around(hand,ang); a.poly([f(-2.4,-7),f(2.2,-7),f(2.2,2),f(-2.4,2)],("#2c3442","#7f8da3","#171c26"),dark=1)
-    a.line(f(2.2,-6),f(2.2,1),"#9fe6ff"); a.dot(*f(-1,-5.4),"#cfd8e6")
+def phone(a,h): a.poly([(h[0]-2.6,h[1]-8),(h[0]+2.6,h[1]-8),(h[0]+2.6,h[1]+1),(h[0]-2.6,h[1]+1)],("#8fd0e4","#3a4658"),False)
 
 def pigtail(a,root,sway,out,long,tones):
-    """A high tail of hair. It rises from its tie, turns over and hangs down. out is -1 to the back and 1 to the front."""
+    """A high tail of hair. out is -1 to the back and 1 to the front."""
     x,y=root; w=-sway*.6
-    a.poly([(x-out*1.2,y+1.2),(x+out*.8,y-3),(x+out*4+w*.3,y-4),(x+out*6.6+w*.5,y-.6),(x+out*7+w*.8,y+long*.45),(x+out*5.6+w*1.15,y+long),
-        (x+out*3.8+w*.95,y+long*.72),(x+out*3+w*.6,y+long*.35),(x+out*2+w*.2,y+2.4)],tones,smooth=True,dark=2)
-    a.line((x+out*5+w*.4,y-.5),(x+out*5.4+w*.75,y+long*.55),tones[1])
-    a.line((x+out*1.2-1,y-2.6),(x+out*1.2+1,y+.4),TIE[0],2)
+    a.poly([(x-out*1.2,y+2),(x+out,y-3),(x+out*6+w*.4,y-3),(x+out*8+w*.8,y+long*.4),(x+out*6+w*1.1,y+long),(x+out*3+w*.6,y+long*.5)],tones)
+    a.tube([(x+out*.6,y-1)]*2,[3.4,3.4],TIE)
 
-def hair_back(a,h,tilt,sway):
-    f=around(h,tilt)
-    pigtail(a,f(4.4,-9),sway*.6,1,8,HAIRD)
-    a.poly([f(-5,-7),f(-8,-2),f(-7.4,3),f(-4,5.4),f(0,3),f(4,-5)],HAIR,smooth=True,dark=2)
-
-def hair_front(a,h,tilt,sway):
-    f=around(h,tilt)
-    a.poly([f(-6.6,1),f(-7.6,-4),f(-4.4,-9),f(1,-10),f(6,-7.6),f(7,-3.6),f(4.6,-5.4),f(1.2,-5.6),f(-2.4,-4.6),f(-4.6,-1.4),f(-5,3.4)],HAIR,smooth=True,dark=2)
-    a.line(f(1.2,-9.4),f(2.4,-6),HAIR[2]); a.line(f(-4,-7),f(0,-8.4),HAIR[1])       # the parting
-    a.dot(*f(-4.4,3),GOLD[0]); a.dot(*f(-4.4,4),GOLD[0])
-    pigtail(a,f(-5.4,-8),sway,-1,14,HAIR)
-
-MASKED=["...SSSSSS...","..SSSSSSSS..","MMSSSSSSSSMM",".MMMMMMMMMM.",".MMWEMMWEMM.",".sMMMSSMMMS.",".ssSSSSSsSS.","..sSSSSSSSS.","..ssSSLLLS..","...ssSSlSS..",".....sSSS..."]
+FACE=("..SSSS..",".SSSSSS.",".MMMMMM.",".MWMMWM.",".sSSSSS.",".ssSLL..","..sSS...")
 def masked_face(a,at,tilt,mood):
-    rows=list(MASKED)
-    if mood=="blink": rows[4]=".MMmmMMmmMM."
-    if mood=="ouch": rows[4],rows[8],rows[9]=".MMEEMMEEMM.","..ssSSlllS..","...ssSlLlS.."
-    if mood=="grin": rows[8]="..ssSLWWLS.."
-    a.stamp(rows,{"S":SKIN[0],"s":SKIN[2],"M":"#15131c","m":"#4a4658","W":"#ffffff","E":"#1d8a55","L":"#d4486a","l":"#a22f50"},at,tilt,6.5,5.5)
+    rows=list(FACE)
+    if mood in ("blink","ouch"): rows[3]=".MMMMMM."
+    if mood=="ouch": rows[5]=".ssSOO.."
+    if mood=="grin": rows[5]=".ssLWW.."
+    a.stamp(rows,{"S":SKIN[0],"s":SKIN[1],"M":"#16131e","W":"#ffffff","L":"#cf4a68","O":"#7a2038"},at,tilt,4.5,3.5)
 
 def draw(p):
     """One frame. The hand closer to the bag holds it, and the other one holds her phone."""
-    a=Art(p.get("turn")); b=Body(p)
+    a=Art(SIZE,p.get("turn")); b=Body(p)
     if p.get("under"): p["under"](a)
-    T=b.torso; n=b.neck; tilt=p.get("tilt",0); held=p.get("bag")
-    head=(n[0]+1.2+b.up[0]*8+p.get("nod",0), n[1]-9.4)
-    hair_back(a,head,tilt,p.get("sway",0))
+    T=b.torso; n=b.neck; tilt=p.get("tilt",0); held=p.get("bag"); sway=p.get("sway",0)
+    head=(n[0]+1.2+b.up[0]*8,n[1]-9.4); f=around(head,tilt)
+    pigtail(a,f(4.4,-8),sway,1,8,HAIRD)
+    a.poly([f(-5,-7),f(-8,-2),f(-7.4,3),f(-4,5),f(0,3),f(4,-5)],HAIR)
     if held and p.get("bag_back"): tote(a,*held)
     is_near=held and math.dist(p["near"],held[0])<=math.dist(p["far"],held[0])
     # far arm
-    s=T(2.4,.93); e,h=joint(s,p["far"],12,12,p.get("fb",1)); f=((h[0]-e[0])/12,(h[1]-e[1])/12)
-    if is_near or not held: phone(a,(h[0]+f[0]*2,h[1]+f[1]*2),p.get("phone",0))
-    a.tube([s,e,h],[6.4,5,4.2],JDARK); a.tube([(h[0]+f[0]*2.2,h[1]+f[1]*2.2)]*2,[4,4],SKD)
-    # legs
-    for foot,off,tr,bt in ((p["foot_far"],2.2,BDARK,BOOTD),(p["foot"],-1.6,BLACK,BOOT)):
-        hp=T(off,.03); k,an=joint(hp,(foot[0],foot[1]-4),19.5,19.5,-1)
-        m=a.tube([hp,(k[0]*.4+hp[0]*.6+.6,k[1]*.4+hp[1]*.6),k,(k[0]*.64+an[0]*.36-.9,k[1]*.64+an[1]*.36),an],[8.6,8.4,5.2,6,3.4],tr)
-        a.line((hp[0]*.6+k[0]*.4+1.6,hp[1]*.6+k[1]*.4),(k[0]+1,k[1]-2),tr[1],1,m)
-        boot(a,an,foot[2] if len(foot)>2 else 0,bt)
+    s=T(2.4,.93); e,h=joint(s,p["far"],12,12,p.get("fb",1))
+    if is_near or not held: phone(a,h)
+    a.tube([s,e,h],[6.4,5.4,4.6],JDARK); a.tube([h,h],[4.6,4.6],SKD)
+    for foot,off,tr,bt in ((p["foot_far"],2.2,LDARK,BOOTD),(p["foot"],-1.6,LEG,BOOT)):
+        hp=T(off,.03); k,an=joint(hp,(foot[0],foot[1]-4),19.5,19.5,-1); way=lambda u,v,t:(u[0]+(v[0]-u[0])*t,u[1]+(v[1]-u[1])*t)
+        m=a.tube([hp,way(hp,k,.4),k,(way(k,an,.36)[0]-.9,way(k,an,.36)[1]),an],[9,8.6,6,6,4.6],tr)
+        if tr is LEG: a.patch([(hp[0],hp[1]+2),(hp[0]+3,hp[1]+3),(way(hp,k,.75)[0]+2.6,way(hp,k,.75)[1]),(way(hp,k,.75)[0]-.4,way(hp,k,.75)[1])],LLIGHT,m)
+        g=around(an,foot[2] if len(foot)>2 else 0)
+        a.poly([g(-3.4,-7),g(3.2,-7),g(3.2,-.6),g(8,1.4),g(8.2,4.4),g(-3.6,4.4)],bt,False)
     # an open jacket over a tee
-    a.tube([T(.6,.92),T(1.6,1.2)],[5,4.4],SKD)
-    a.poly([T(-5.4,.9),T(4.8,1),T(7.2,.7),T(3.7,.34),T(5,-.02),T(-5.2,-.04),T(-3.6,.32)],TEE,smooth=True,dark=2)
-    a.poly([T(-4.5,.11),T(4.4,.13),T(5.4,-.1),T(0,-.18),T(-5,-.1)],BLACK,dark=2); a.line(T(-4.2,.12),T(4.2,.14),BOOT[0]); a.dot(*T(3.6,.12),GOLD[0])
-    a.poly([T(-7.4,.92),T(-2,1.05),T(1,1.03),T(2.4,.7),T(1.2,.3),T(-4.2,.27),T(-4.4,.46),T(-7.2,.7)],JACKET,smooth=True,dark=3)
-    a.poly([T(4.6,1.0),T(7,.91),T(7.7,.68),T(5,.4),T(4.8,.3),T(3.6,.3),T(5.4,.68)],JDARK,dark=0)
-    a.line(T(1,1.0),T(2.2,.7),JACKET[1]); a.line(T(2.2,.7),T(1.1,.32),JACKET[1]); a.line(T(-4,.31),T(1,.34),JACKET[2]); a.line(T(-4,.62),T(-1,.6),"#ffffff")
+    a.tube([T(.6,.92),T(1.6,1.2)],[5,4.6],SKD)
+    a.poly([T(-5,.9),T(5,1),T(7,.7),T(4,.34),T(5,-.02),T(-5,-.04),T(-3.6,.32)],TEE)
+    m=a.poly([T(-7.4,.92),T(-2,1.05),T(1.6,1.03),T(3,.7),T(1.6,.24),T(-4.8,.22),T(-4.4,.46),T(-7.2,.7)],JACKET,dark=2)
+    a.poly([T(5,1.0),T(7.4,.9),T(7.9,.66),T(5,.28),T(4.4,.34),T(5.6,.68)],JDARK,dark=0)
+    a.patch([T(-4,.94),T(0,1.0),T(.6,.72),T(-2.6,.6)],JLIGHT,m)
     masked_face(a,head,tilt,p.get("mood","calm"))
-    hair_front(a,head,tilt,p.get("sway",0))
+    a.poly([f(-6.6,2),f(-7.6,-4),f(-4.4,-9),f(1,-10),f(6,-7.6),f(7,-3.6),f(4,-5.2),f(-2.4,-4.6),f(-4.8,-1.4),f(-5,3.4)],HAIR)
+    pigtail(a,f(-5,-8),sway,-1,14,HAIR)
     gum=p.get("gum",0)
-    if gum:
-        m=around(head,tilt)(5+gum*.45,4); a.tube([m,m],[gum,gum],GUM,dark=1)
-        if gum>4: a.dot(m[0]+1,m[1]-1,"#ffffff")
+    if gum: m=f(6+gum*.45,4.4); a.tube([m,m],[gum+1.4]*2,GUM)
     if held and not p.get("bag_back"): tote(a,*held)
-    s=T(-3.6,.92); e,h=joint(s,p["near"],12,12,p.get("nb",1)); u=(h[0]-e[0],h[1]-e[1]); g=(h[0]+u[0]*.14,h[1]+u[1]*.14)
-    if held and not is_near: phone(a,(g[0]+.6,g[1]),12)
-    a.tube([s,e,h],[7.2,5.4,4.2],JACKET); a.tube([h,(h[0]+u[0]*.05,h[1]+u[1]*.05)],[4.6,4.2],JACKET[2:],dark=0); a.tube([g,g],[4,4],SKIN,dark=1)
+    s=T(-3.6,.92); e,h=joint(s,p["near"],12,12,p.get("nb",1))
+    if held and not is_near: phone(a,h)
+    a.tube([s,e,h],[7.4,6,5],JACKET); a.tube([h,h],[4.8,4.8],SKIN[:1])
     if p.get("over"): p["over"](a)
     a.turn=(0,(0,0),(0,0))
     if p.get("props"): p["props"](a)
-    a.outline(INK)
     if p.get("fx"): p["fx"](a)
     return a.im
 
@@ -105,7 +80,6 @@ BUBBLE=(2,2,3,3,4,4,5,5,6,6,6,0)
 def pop(at):
     def paint(a):
         for x,y in ((0,-4),(3,-3),(4,0),(3,3),(0,4),(-3,3),(-3,-3)): a.dot(at[0]+x,at[1]+y,GUM[0])
-        a.dot(at[0]-1,at[1],GUM[1]); a.dot(at[0],at[1],GUM[1])
     return paint
 def idle(n=48):
     """On the balls of her feet, chest up, with an eye on her phone. One loop of 48 frames takes about five seconds, and has one bubble in it."""
@@ -130,10 +104,9 @@ def attack():
 
 GOLDY=("#ffd24a","#fff1b0","#ffffff")
 def duck(x,y,g=0):
-    rows=(".yyy..",".ykyo.","yyyy..","yyyyy.",".yyy..")
-    return lambda a: a.stamp(rows,{"y":"#ffd24a","k":"#1c1424","o":"#ff8a3c"},(x,y),g,3,2.5)
+    return lambda a: a.stamp((".yy.",".yyo","yyy."),{"y":"#ffd24a","o":"#ff8a3c"},(x,y),g,2,1.5)
 def slip(x,y,g=0):
-    return lambda a: a.stamp(("wwww","wggw","wwww","wgww","wwww"),{"w":"#ffffff","g":"#9fb0aa"},(x,y),g,2,2.5)
+    return lambda a: a.stamp(("www","wgw","www"),{"w":"#ffffff","g":"#9fb0aa"},(x,y),g,1.5,1.5)
 def bag(grip,ang,full=True): return lambda a: tote(a,grip,ang,full)
 def sold_out(x,y):
     """The price tag that ends the match for her."""

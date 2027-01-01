@@ -122,8 +122,8 @@ pub fn draw_fax(mut c: Canvas, from: i64, to: i64, facing: i64, since_hit: f64) 
 
 /// A small picture around its middle, turned.
 priv fn draw_flying(mut c: Canvas, part: [i64; 4], x: i64, y: i64, facing: i64, turn: f64, opacity: u32) {
-    let look = Look { is_flipped: facing < 0, opacity, ..Look.plain(2) }
-    c.turned_picture(part, x - part[2], y - part[3], look, [x, y], turn)
+    let look = Look { is_flipped: facing < 0, opacity, ..Look.plain(3) }
+    c.turned_picture(part, x - part[2] * 3 / 2, y - part[3] * 3 / 2, look, [x, y], turn)
 }
 
 pub fn draw_event(mut c: Canvas, x: i64, word: str) { c.shout(.Label, x, EVENT_Y, word, GOLD) }

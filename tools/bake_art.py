@@ -45,17 +45,17 @@ FIGHTERS = [
     ("medieval-king-pack", 2, 6, ("attack1", 3), ("attack2", 3)),
     ("hero-knight", 3, 11, ("attack1", 3), ("attack2", 3)),
     ("wizard-pack", 2, 6, ("attack1", 4), ("attack2", 5)),
-    ("shelly", 2, 48, ("attack1", 3), ("attack2", 6)),
-    ("spex", 2, 8, ("attack1", 3), ("attack2", 3)),
+    ("shelly", 3, 48, ("attack1", 3), ("attack2", 6)),
+    ("spex", 3, 8, ("attack1", 3), ("attack2", 3)),
 ]
 # The fighters that tools/agents draws. A tote or a cable can touch the floor too, so the point between
 # their feet cannot be measured. It comes from tools/agents/rig.py.
-KNOWN_FEET = {"shelly": (124, 188), "spex": (124, 188)}
+KNOWN_FEET = {"shelly": (86, 128), "spex": (86, 128)}
 # How far from its target the art of an agent stands, in sprite pixels.
 STANDS = {
-    ("shelly", "attack1"): 62, ("shelly", "attack2"): 72,
-    ("spex", "attack1"): 72, ("spex", "attack2"): 60, ("spex", "low-jab"): 76, ("spex", "cable-strike"): 98,
-    ("spex", "backflip-kick"): 77, ("spex", "front-flip-kick"): 89, ("spex", "double-strike"): 94, ("spex", "cable-flip"): 99,
+    ("shelly", "attack1"): 33, ("shelly", "attack2"): 38,
+    ("spex", "attack1"): 38, ("spex", "attack2"): 31, ("spex", "low-jab"): 39, ("spex", "cable-strike"): 51,
+    ("spex", "backflip-kick"): 40, ("spex", "front-flip-kick"): 46, ("spex", "double-strike"): 49, ("spex", "cable-flip"): 51,
 }
 # Frames that stay for longer than one step: how many steps each frame of a sheet gets.
 STEPS = {
