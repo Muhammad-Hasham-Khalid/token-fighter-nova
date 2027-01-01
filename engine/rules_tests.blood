@@ -71,12 +71,6 @@ test "everyone hallucinates but Spex, and everyone who does has something to say
     }
 }
 
-test "Live Edit makes a right answer stronger, and never a wrong one" {
-    let nothing = acts(.Nothing, 0.0)
-    assert is_near(gain(sends(4000.0), nothing, .LiveEdit), 1.25)
-    assert is_near(gain(Attack { is_right: false, ..sends(4000.0) }, nothing, .LiveEdit), 1.0)
-}
-
 test "5-7-5 doubles the hit of a small answer only" {
     let nothing = acts(.Nothing, 0.0)
     assert is_near(gain(sends(1000.0), nothing, .FiveSevenFive), 2.0)

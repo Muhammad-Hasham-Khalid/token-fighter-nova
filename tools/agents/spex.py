@@ -1,121 +1,75 @@
-"""Spex: all her moves. The power punch, the walk and the glasses follow her character sheet. The game gets them from draw_agents.py."""
+"""Spex: all her moves. The game gets them from draw_agents.py."""
 from rig import *
-NAVY=("#24397f","#4a66bd","#14245c"); ND=("#1b2c68","#304a96","#101b47")
-PINK=("#ff2e74","#ff7aa6","#b91a50"); BLACK=("#2b2b33","#474754","#17171c"); BD=("#212128","#33333d","#121216")
-SKIN=("#e0a878","#f6c79c","#b07a50"); SKD=("#b07a50",)
-HAIR=("#1e1c28","#3b3a52","#100f17"); GOLD="#e0ae3e"; GD="#c9962f"; BELT=("#7a4a2c","#9c6640","#5a3320"); INK="#0a0a12"; HOT=("#ff2e74","#ffb3cc","#ffffff")
+SIZE=.655                                                  # as tall as Loona on the screen
+NAVY=("#3154a6","#213a78"); ND=("#26428a","#1b2f64"); NLIGHT="#4f7ccb"
+PINK=("#dc3a70","#9c234e"); PINKD=("#b92c5c","#861d43")
+LEG=("#4b4d66","#33354a"); LDARK=("#3a3c52","#2a2b3d"); LLIGHT="#62657f"
+BLACK=("#2b2c3a","#1f202b"); BOOT=("#2a2735","#1b1924"); BOOTD=("#211f2b","#16151d")
+SKIN=("#dba273","#a8714a"); HAIR=("#3a3252","#262036"); HLIGHT="#574c78"
+BELT=("#8a5530","#5c361d"); GOLD="#e0ae3e"; TIE=("#3a9fd8",); FRAME="#17151f"; HOT=("#ff2e74","#ffb3cc","#ffffff")
 
-def boot(a,ankle,ang,far=False):
-    f=around(ankle,ang)
-    a.poly([f(-2.9,-4),f(2.6,-4),f(2.9,-1),f(7.8,2),f(8.1,4),f(2,4),f(1,2.4),f(-.4,2.4),f(-.4,4),f(-3.2,4)],BD if far else BLACK)
-    a.line(f(-2.6,-1),f(2.6,-1),"#0e0e12"); a.dot(*f(1.6,-1),GOLD); a.dot(*f(2.6,-1),GD)
+def tail(a,f,sway,lift,flat):
+    """A high ponytail in one mass. sway sends it back, lift raises the end, flat lays it on the floor."""
+    x,y=f(-7,-7); bend=math.radians(174 if flat else sway*2.6+lift*1.6+8); line=[(x-2,y,0)]
+    for i in range(34): g=bend*min(1,(i+1)/(4 if flat else 12)); q=line[-1]; line.append((q[0]-math.sin(g),q[1]+math.cos(g),g))
+    def at(u,v): px,py,g=line[v]; return px+u*math.cos(g),py+u*math.sin(g)
+    m=a.poly([at(5,0),at(-2,0),at(-6,3),at(-5.6,11),at(-8,18),at(-6,25),at(-6.6,34),at(-.6,27),at(2.6,20),at(1.4,11),at(4,5)],HAIR,dark=2)
+    a.patch([at(-3,2),at(0,2),at(0,10),at(-1.4,20),at(-4.4,20),at(-2.6,10)],HLIGHT,m)
 
-def glove(a,h,e,tones,open_=False):
-    an=math.atan2(h[1]-e[1],h[0]-e[0]); c,q=math.cos(an),math.sin(an)
-    at=lambda u:(h[0]+c*u,h[1]+q*u)
-    a.tube([at(3.6),at(4.2)],[3.8,3.4],SKIN,dark=1)
-    a.tube([at(-.6),at(2.2)],[4.8,5],tones,dark=1)
-    a.dot(*at(1.2),GOLD); a.dot(at(1.2)[0],at(1.2)[1]+1,GD)
+FACE=("..SSSS..",".SSSSSS.",".SSSSSS.",".SSSSSS.",".FWFFWF.",".sSSSSS.","..sSLL..","...sS...")
+def face(a,at,tilt,mood,slip,bare):
+    """Her glasses are one dark line with two clear lenses. slip lowers them under her eyes, bare takes them off."""
+    rows=list(FACE); shut=mood in ("blink","ouch")
+    if bare or slip: rows[4]=".sSSSSS." if shut else ".sFSSFS."
+    elif shut: rows[4]=".FsFFsF."
+    if slip and not bare: rows[5]=".FWFFWF."
+    if mood=="ouch": rows[6]="..sSOO.."
+    a.stamp(rows,{"S":SKIN[0],"s":SKIN[1],"F":FRAME,"W":"#ffffff","L":"#d0283f","O":"#6e1626"},at,tilt,4.5,4)
 
-def sleeve(a,s,e,h,tones,pt):
-    """Pushed up: the sleeve ends below the elbow, with a stripe along it and a pink cuff."""
-    c=(e[0]+(h[0]-e[0])*.34,e[1]+(h[1]-e[1])*.34)
-    a.tube([c,h],[4.4,3.6],SKIN if tones is NAVY else SKD)
-    m=a.tube([s,e,c],[7.6,7,6],tones,dark=2)
-    a.line((s[0]-.4,s[1]),(e[0]-.4,e[1]),pt[0],1,m)
-    d=(e[0]+(h[0]-e[0])*.46,e[1]+(h[1]-e[1])*.46); a.tube([c,d],[6,5.6],pt,dark=1)
-
-def tail(a,h,tilt,sway,lift=0,flat=False):
-    """Long loose waves from a high ponytail. sway sends them back, lift raises the ends."""
-    x,y=around(h,tilt)(-6.2,-7)
-    bend=math.radians(sway*2.6+lift*1.6)                       # how far the ends turn from hanging to flying back
-    if flat: bend=math.radians(174)                            # on the floor, away from her head
-    line=[(x-(1 if flat else 7.5),y,0.)]
-    for i in range(40):
-        g=bend*min(1,(i+1)/(4 if flat else 13)); p=line[-1]; line.append((p[0]-math.sin(g),p[1]+math.cos(g),g))
-    def at(u,v):
-        px,py,g=line[min(max(round(v),0),40)]; w=u+7.5; e=v-min(max(round(v),0),40)
-        return px+w*math.cos(g)-e*math.sin(g), py+w*math.sin(g)+e*math.cos(g)
-    back=[(-4,-3.6),(-9.4,-.6),(-11.8,4.6),(-10.4,9.4),(-13.6,14),(-12.6,19),(-15.6,23.6),(-13.6,28),(-15.4,33.4)]
-    front=[(-10.6,31),(-9.4,34.6),(-7.6,28.6),(-4.4,27),(-5.4,21.6),(-2.6,17),(-4.4,11),(-2.4,5),(1,3),(1,-3)]
-    m=a.poly([at(*p) for p in back+front],HAIR,smooth=True,dark=2)
-    for d,c in ((-6.4,"#4c4c70"),(-9.6,HAIR[1]),(-3.4,HAIR[1])):
-        q=curve([at(d+1.7*math.sin(v/4.2),v) for v in range(1,31,3)],False,3)
-        for s_,t_ in zip(q,q[1:]): a.line(s_,t_,c,1,m)
-
-# Thin cat-eye spectacles: K is the frame, the bridge and the arm to the ear, l clear glass over skin, g its glint.
-GLASSES=("K.........K.",
-         ".KKKKK.KKKK.",
-         "KKgllKKKglK.",
-         ".KlweKsKweK.",
-         ".KlllKsKllK.",
-         "..KKK...KK..")
-FRAME=(".KKKKKKKKKK.","KK...K.K..K.","..KKK...KK..")   # seen from above, low on her nose
-def glasses(a,at,tilt,mood,slip):
-    skin="#f0c094"; tone={"K":"#0c0c12","l":skin,"g":"#ffffff","w":"#ffffff","e":"#5a3018","s":"#c98f63"}
-    if mood in ("blink","ouch"): tone["w"]=tone["e"]=skin
-    if mood=="ouch": tone["g"]=tone["e"]="#5a3018"
-    if slip: del tone["l"]
-    f=around(at,tilt); a.stamp(FRAME if slip else GLASSES,tone,f(0,slip),tilt,5.5,2.5 if slip else 3.5)
+def arm(a,s,hand,bend,tones,gloves,light=False):
+    e,h=joint(s,hand,12.5,12.5,bend); z=lambda k:(e[0]+(h[0]-e[0])*k,e[1]+(h[1]-e[1])*k); c=((s[0]+e[0])/2,(s[1]+e[1])/2)
+    m=a.tube([s,e,z(.56)],[6.4,5.3,5],tones)
+    if light: a.patch([(s[0],s[1]-3),(s[0]+3,s[1]-2),(c[0]+3,c[1]),(c[0]-.4,c[1])],NLIGHT,m)
+    a.tube([z(.7),z(1.12)],[5,5.3],gloves)
 
 def draw(p):
-    a=Art(p.get("turn")); b=Body(p)
+    a=Art(SIZE,p.get("turn")); b=Body(p)
     if p.get("under"): p["under"](a)
-    T=b.torso; n=b.neck; tilt=p.get("tilt",0)
-    head=(n[0]+1.4+b.up[0]*8,n[1]-9.4); f=around(head,tilt)
-    tail(a,head,tilt,p.get("sway",0),p.get("lift",0),p.get("flat"))
-    s=T(2.8,.92); e,h=joint(s,p["far"],12.5,12.5,p.get("fb",1))
-    if not p.get("far_front"): sleeve(a,s,e,h,ND,PINK); glove(a,h,e,PINK)
-    for foot,off,tr,far in ((p["foot_far"],3,BD,True),(p["foot"],-2.4,BLACK,False)):
-        ank=(foot[0],foot[1]-4); hp=T(off,.03); k,an=joint(hp,ank,20,20,-1); mid=((k[0]+an[0])/2-.4,(k[1]+an[1])/2)
-        m=a.tube([hp,(k[0]*.4+hp[0]*.6,k[1]*.4+hp[1]*.6),k,mid,(an[0],an[1]-1.5)],[11.4,10.4,8,7.6,6],tr)
-        if not far:
-            a.line((hp[0]-1,hp[1]+2),(k[0]-1,k[1]),PINK[0],1,m); a.line((k[0]-1,k[1]),(an[0]-1,an[1]-3),PINK[0],1,m)
-            c=(k[0]*.62+hp[0]*.38,k[1]*.62+hp[1]*.38); a.poly([(c[0]-4,c[1]-3),(c[0]+1,c[1]-3),(c[0]+1,c[1]+3),(c[0]-4,c[1]+3)],("#363641","#474754","#17171c"),dark=0)
-        boot(a,an,foot[2] if len(foot)>2 else 0,far)
-    # high-neck top, belt and what hangs on it
-    a.poly([T(-5,.8),T(5.6,.8),T(5.2,.4),T(6.6,-.04),T(-6.8,-.06),T(-4.6,.36)],BLACK,smooth=True)
-    a.tube([T(.6,.92),T(1.6,1.2)],[5.4,4.8],BLACK)
-    a.poly([T(-5.6,.14),T(5.9,.16),T(6.4,.02),T(-6.4,0)],BELT,dark=1); a.dot(*T(3,.09),GOLD); a.dot(*T(4,.09),GOLD); a.dot(*T(3,.05),GD)
-    for r,c in ((3.2,"#17171c"),(2,"#3a3a46")): a.tube([T(6.4,-.06)]*2,[r*2,r*2],(c,),dark=0)
-    a.dot(*T(6.4,-.2),GOLD); a.dot(*T(8.4,-.12),GOLD)
-    # cropped bomber, worn open: the front side hangs or flies past the black top
-    fl=p.get("flare",0)
-    a.poly([T(4.4,1.0),T(6.6,.88),T(8.4+fl*.6,.62),T(8+fl,.36-fl*.004),T(5.4+fl*.5,.32)],ND,dark=0)
-    a.line(T(8+fl,.38-fl*.004),T(5.4+fl*.5,.33),PINK[0],2)
-    if fl: a.poly([T(5.6,.62),T(6+fl*.62,.44),T(5.2+fl*.5,.37),T(5,.4)],PINK,dark=0)
-    m=a.poly([T(-7,.88),T(-2.4,1.02),T(.6,1.02),T(.2,.8),T(-.6,.6),T(-1.4,.38),T(-6.2,.38),T(-7.6,.62)],NAVY,smooth=True,dark=3)
-    a.line(T(.8,.98),T(-.9,.42),"#d9c9a0")
-    a.poly([T(-6.4,.46),T(-1.2,.47),T(-1.6,.36),T(-6,.35)],PINK,dark=1)
-    a.poly([T(-3.4,1.1),T(1.2,1.1),T(1.4,.9),T(-.4,.86),T(-3.8,.98)],PINK,dark=1)
-    a.line(T(5,1.02),T(6,.84),PINK[0])
-    # receipt printer on the near hip
-    a.poly([T(-5.6,.16),T(-2.4,.17),T(-2.4,0),T(-5.6,0)],("#f6f4ec",),dark=0)
-    a.poly([T(-6.6,.06),T(-1,.07),T(-1,-.15),T(-6.6,-.16)],("#4a4a58","#6a6a7c","#30303a"),dark=1); a.dot(*T(-2,-.06),GOLD)
-    face(a,head,tilt,SKIN[0],SKIN[2],"#1e1c28","#1e1c28","#d8203c","#9c1430",p.get("mood","calm"))
-    # hair pulled up and back
-    a.poly([f(-6.4,4),f(-7.4,-1),f(-6.6,-6.4),f(-2,-9.2),f(2.6,-8.8),f(6,-6),f(6,-3.8),f(2.6,-5.6),f(-1.4,-4.6),f(-3.6,-1.4),f(-4,3)],HAIR,smooth=True,dark=1)
-    a.line(f(-4.6,-5),f(1,-7.4),HAIR[1]); a.line(f(-5.4,-2),f(-1.6,-6),"#4c4c70")
-    for v in range(7): a.dot(*f(-3.4+(v in (2,3,4)),-2+v),HAIR[0])            # a loose lock by the ear
-    a.tube([f(-5.6,-7.4),f(-7.4,-6.2)],[4,4],("#2f8fd0","#7cc6f2","#1f659a"),dark=1)
-    if not p.get("bare"): glasses(a,head,tilt,p.get("mood","calm"),p.get("slip",0))
-    for u,v in ((-4,3),(-5,4),(-5,5),(-4,6),(-3,5),(-3,4)): a.dot(*f(u,v),GOLD if v<5 else GD)
-    if p.get("far_front"): sleeve(a,s,e,h,ND,PINK); glove(a,h,e,PINK)
-    s=T(-3.6,.9); e,h=joint(s,p["near"],12.5,12.5,p.get("nb",1)); sleeve(a,s,e,h,NAVY,PINK); glove(a,h,e,BLACK)
+    T=b.torso; n=b.neck; tilt=p.get("tilt",0); fl=p.get("flare",0)*.5
+    head=(n[0]+1.6+b.up[0]*7,n[1]-8.4); f=around(head,tilt)
+    tail(a,f,p.get("sway",0),p.get("lift",0),p.get("flat"))
+    def far(): arm(a,T(2.4,.9),p["far"],p.get("fb",1),ND,PINKD)
+    if not p.get("far_front"): far()
+    for foot,off,tr,bt in ((p["foot_far"],3.4,LDARK,BOOTD),(p["foot"],-2.4,LEG,BOOT)):
+        hp=T(off,.03); k,an=joint(hp,(foot[0],foot[1]-4),20,20,-1); way=lambda u,v,t:(u[0]+(v[0]-u[0])*t,u[1]+(v[1]-u[1])*t)
+        m=a.tube([hp,way(hp,k,.45),k,way(k,an,.55)],[8.8,8.5,5.7,5.8],tr,2 if tr is LEG else 1)
+        if tr is LEG: u,v=way(hp,k,.2),way(hp,k,.8); a.patch([way(hp,k,.1),(u[0]+4,u[1]),(v[0]+3.4,v[1]),way(hp,k,.75)],LLIGHT,m)
+        g=around(an,foot[2] if len(foot)>2 else 0)
+        a.tube([way(k,an,.5),an],[6,5],bt); a.poly([g(-2.6,-2),g(2.5,-2.4),g(6.8,2),g(7,4.4),g(-2.8,4.4)],bt,False)
+    # a bomber, open over a black top, and a belt
+    a.poly([T(-4,.8),T(5.8,.76),T(2.8,.38),T(4.9,-.04),T(-5,-.06),T(-3,.32)],BLACK); a.tube([T(.6,.9),T(1.8,1.2)],[4.4,4.2],SKIN[1:])
+    a.poly([T(-3.8,.17),T(3.8,.18),T(4.8,.03),T(-4.8,.01)],BELT,False); a.poly([T(1.2,.17),T(3.4,.17),T(3.4,.03),T(1.2,.03)],(GOLD,),False)
+    a.poly([T(3,1.02),T(5.4,.9),T(6.8+fl*.6,.66),T(5.6+fl,.46),T(3.8+fl*.4,.46)],ND,dark=0)
+    m=a.poly([T(-5.4,.9),T(-2,1.03),T(1.4,1.02),T(1.8,.74),T(0,.44),T(-3.8,.42),T(-5,.64)],NAVY,dark=2)
+    a.patch([T(-2,.98),T(2.4,1.0),T(2.2,.7),T(.6,.56),T(-1.4,.72)],NLIGHT,m)
+    face(a,head,tilt,p.get("mood","calm"),p.get("slip",0),p.get("bare"))
+    m=a.poly([f(-6.6,5),f(-7.8,-1),f(-6.6,-7),f(-2,-9.6),f(3.4,-9),f(6.4,-6),f(5,-4),f(.6,-4.6),f(-3.4,-2),f(-4.4,5)],HAIR)
+    a.patch([f(-3,-9),f(2,-9),f(1,-6.6),f(-4,-5.6)],HLIGHT,m); a.tube([f(-7,-7)]*2,[5.4,5.4],TIE)
+    if p.get("far_front"): far()
+    arm(a,T(-2.8,.88),p["near"],p.get("nb",1),NAVY,PINK,True)
     if p.get("over"): p["over"](a)
     a.turn=(0,(0,0),(0,0))
     if p.get("props"): p["props"](a)
-    a.outline(INK)
     if p.get("fx"): p["fx"](a)
     return a.im
 
 def idle(n=8):
-    """Feet wide, weight on the back leg, hips and shoulders tilted against each other, the pink fist ready."""
+    """Upright, one fist ready in front and the other one at her belt."""
     o=[]
     for i in range(n):
         w=math.sin(i/n*math.tau); q=w*.8
-        o.append(draw(dict(hip=(-3,-42),neck=(-1.4,-65-q),bow=2,hips=.32,shoulders=-.26,foot=(-9,0),foot_far=(15,0,-3),
-            near=(-9,-47-q*.4),nb=1,far=(16,-61-q),fb=1,far_front=True,sway=1+w*1.2,tilt=0,mood="blink" if i==5 else "calm")))
+        o.append(draw(dict(hip=(-.6,-42.6-q*.3),neck=(1.4,-63.4-q),bow=2.4,hips=.1,shoulders=-.08,foot=(-9,0),foot_far=(12,0),
+            near=(-8,-44-q*.5),nb=1,far=(18,-58-q),fb=1,sway=3+w*1.2,mood="blink" if i==5 else "calm")))
     return o
 
 def attack(rows=False):
@@ -130,7 +84,7 @@ def attack(rows=False):
     ]
     return P if rows else [draw(p) for p in P]
 
-def specs_on_floor(x,y,g=0): return lambda a: a.stamp(("KKKK.KKKK","K..KKK..K","K..K.K..K",".KK...KK."),{"K":"#0c0c12"},(x,y),g,4.5,2)
+def specs_on_floor(x,y,g=0): return lambda a: a.stamp(("FWFFWF",),{"F":FRAME,"W":"#ffffff"},(x,y),g,3,.5)
 
 def walk():
     o=[]
@@ -179,10 +133,11 @@ def knockout():
      fall(-90,34,-11,fx=both(specs_on_floor(52,-2,0),stars((-40,-28),1.1))),
     ]
     return [draw(p) for p in P]
-GREY=("#8b93a3","#b3bac7","#646c7c"); GREYD=("#6f7787","#8b93a3","#525a69")
+GREY=("#8b93a3","#646c7c"); GREYD=("#6f7787","#525a69")
+CABLE=("#7d7da0","#62627f")
 def dummy(x,g=0,dy=0,lean=0,bound=0,arms=0):
     """A plain practice partner for previews, on a layer of its own. bound is how many turns of cable hold it."""
-    a=Art((g,(0,-44),(x,dy))); t=lambda u,v:(u-lean*v,-42-24*v)
+    a=Art(SIZE,(g,(0,-44),(x,dy))); t=lambda u,v:(u-lean*v,-42-24*v)
     a.tube([t(1.5,0),(0,-22),(-6,-3)],[9,7,5],GREYD); a.tube([t(-1.5,0),(5,-22),(6,-3)],[10,7.6,5.4],GREY)
     a.tube([(-7,-2),(-12,-1.4)],[4.4,3.6],GREYD); a.tube([(5,-2),(0,-1.4)],[4.6,3.8],GREY)
     if bound: a.tube([t(-5,.85),t(-6.6,.4),t(-3,.05)],[6,5,4],GREY)
@@ -191,21 +146,20 @@ def dummy(x,g=0,dy=0,lean=0,bound=0,arms=0):
     if not bound: a.tube([t(1,.88),(t(1,.88)[0]-4-arms,-48-arms),(t(1,.88)[0]-11-arms,-57-arms*1.6)],[6.4,5.4,4.6],GREY)
     h=t(0,1.46); a.tube([h,h],[13,13],GREY,dark=2)
     a.line((h[0]-3,h[1]-2),(h[0]-3,h[1]+1),"#3f4654"); a.line((h[0]+1,h[1]-2),(h[0]+1,h[1]+1),"#3f4654")
-    wind(a,t,bound); a.outline("#2b303b"); return a.im
+    wind(a,t,bound); return a.im
 def wind(a,t,bound):
     for i in range(bound):
-        p,q=t(-7.6,.34+i*.2),t(7.4,.42+i*.2); a.line(p,q,"#17171c",2); a.dot((p[0]+q[0])/2,(p[1]+q[1])/2-.6,"#6a6a80"); a.dot(p[0]+3,p[1]-.4,GOLD)
+        p,q=t(-7.6,.34+i*.2),t(7.4,.42+i*.2); a.line(p,q,CABLE[i%2]); a.dot(p[0]+3,p[1],GOLD)
 def wraps(x,g=0,dy=0,lean=0,bound=0,arms=0):
     """Only the turns of cable, which the game draws over whoever is held."""
-    a=Art((g,(0,-44),(x,dy))); wind(a,lambda u,v:(u-lean*v,-42-24*v),bound); return a.im
+    a=Art(SIZE,(g,(0,-44),(x,dy))); wind(a,lambda u,v:(u-lean*v,-42-24*v),bound); return a.im
 
-def whip(*pts,tip=True,grip=True):
-    """The cable in the air: one pixel of twisted jacket inside the outline, with a small gold plug at the end."""
+def whip(*pts,tip=True):
+    """The cable in the air, with a gold plug at its end."""
     def paint(a):
         q=curve(list(pts),False,8)
-        for k,(u,v) in enumerate(zip(q,q[1:])): a.line(u,v,"#6a6a82" if k%3 else "#24242c")
-        if grip: a.line(q[0],q[min(2,len(q)-1)],"#2b2b33",2); a.dot(*q[min(3,len(q)-1)],GOLD)
-        if tip: a.tube([q[-2],q[-1]],[2,2],(GOLD,"#ffe29a",GD),dark=0)
+        for k,(u,v) in enumerate(zip(q,q[1:])): a.line(u,v,CABLE[k%4==3])
+        if tip: a.stamp(("gg","gg"),{"g":GOLD},q[-1],0,1,1)
     return paint
 def hold(x,g=0,dy=0):
     """Where the cable meets the wraps on the partner, and a point just before it."""
@@ -238,7 +192,7 @@ def double_rows():
     return [
      (with_(WIND,under=whip((-19,-81),(-36,-96),(-56,-88),(-66,-64))),P()),
      (with_(OVER,under=whip((7,-87),(-8,-112),(-38,-120),(-62,-100))),P()),
-     (with_(LASH,far=(38,-67),props=whip((39,-68),(52,-74),(64,-74),(75,-76)),fx=crack(76,-78,15)),P(75,9,0,lean=-6,arms=5)),
+     (with_(LASH,far=(38,-65),props=whip((39,-66),(52,-71),(64,-71),(75,-70)),fx=crack(76,-71,15)),P(75,9,0,lean=-6,arms=5)),
      (with_(LASH,hip=(7,-35),neck=(9,-56),far=(28,-78),sway=8,props=whip((28,-80),(20,-106),(-6,-116),(-30,-98))),P(76,9,0,arms=3)),
      (with_(WIND,hip=(0,-36),neck=(-2,-57),foot=(-18,0),foot_far=(20,0),far=(-22,-46),fb=-1,sway=2,under=whip((-23,-46),(-42,-40),(-60,-24),(-78,-30))),P(76,4,0)),
      (with_(OVER,hip=(6,-34),neck=(8,-55),foot_far=(24,0),far=(19,-32),fb=1,sway=8,props=whip((20,-31),(4,-16),(-18,-8),(-40,-14))),P(76)),
@@ -320,10 +274,9 @@ def frontflip_rows():
      (dict(hip=(20,-27),neck=(28,-48),bow=0,foot=(8,0),foot_far=(35,0),near=(10,-40),nb=1,far=(43,-46),fb=1,far_front=True,sway=-3,lift=6,flare=3,turn=(0,(0,0),(-28,0))),P(63,-90,36)),
      (with_(DRAW,hip=(10,-39),neck=(11,-61),foot=(0,0),foot_far=(27,0),near=(4,-45),far=(29,-61),sway=1,turn=(0,(0,0),(-26,0))),P(63,-90,36)),
     ]
-FAX=("........pppppppp........","........pgggggpp........","........pppppppp........",".hhh.bbbbbbbbbbbbbbbb...","hHHhbBBBBBBBBBBBBBBBBb..","hHhbBddddddBkBkBkBBBBBb.",
-     "hHhbBdLLLLdBBBBBBBrBgBBb","hHhbBddddddBkBkBkBBBBBBb","hHHhbBBBBBBBBBBBBBBBBBsb",".hhhbssssssssssssssssssb",".....bbbbbbbbbbbbbbbbbb.")
-def fax(x,y,g=0): return lambda a:a.stamp(FAX,{"p":"#fbfaf4","h":"#3a3f4c","H":"#6a7080","b":"#8f8a7a","B":"#ddd6c2","s":"#b8b09a","d":"#3a3f4c","L":"#8fe39a","k":"#4a5060","r":"#ff2e74","g":"#5b6472"},(x,y),g,12,5.5)
-def sheet(x,y,g=0): return lambda a:a.stamp(("wwwww","wgggw","wwwww","wggww","wwwww","wgggw","wwwww"),{"w":"#fbfaf4","g":"#9aa3ad"},(x,y),g,2.5,3.5)
+FAX=(".....pppppp.....",".hhh.pggggp.....",".hhhbbbbbbbbbb..",".hhbBBBBBBBBBBb.",".hhbBLLLBkBkBBBb",".hhbBBBBBkBkBrBb",".hhhBBBBBBBBBBBb","....bbbbbbbbbbb.")
+def fax(x,y,g=0): return lambda a:a.stamp(FAX,{"p":"#fbfaf4","h":"#3a3f4c","b":"#8f8a7a","B":"#ddd6c2","L":"#8fe39a","k":"#4a5060","r":"#ff2e74","g":"#9aa3ad"},(x,y),g,8,4)
+def sheet(x,y,g=0): return lambda a:a.stamp(("www","wgw","www","wgw","www"),{"w":"#fbfaf4","g":"#9aa3ad"},(x,y),g,1.5,2.5)
 def fax_rows(flies=True):
     """In the game the fax machine flies on its own, so there `flies` is False."""
     def step(dx,**k): return dict(DRAW,turn=(0,(0,0),(dx,0)),**k) if not k.get("hip") else dict(with_(DRAW,**k),turn=(0,(0,0),(dx,0)))

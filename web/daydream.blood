@@ -28,11 +28,13 @@ priv fn dream_words(fighter: u64) -> [view str; 3] {
     }
 }
 
-/// Seconds since the hallucination of `side` began, or None when it has none now.
+/// Seconds since the hallucination of `side` began, or None when it has none now. Every stunt of the builder
+/// is something that she made up.
 pub fn Scene.dream(s: Scene, side: u64, clock: f64) -> Option<f64> {
     let strike = s.report.strikes[side]
     let since = clock - LAUNCH_AT + DREAM_SECONDS
-    if strike.kind != .Prompt || strike.is_right || since < 0.0 || since >= DREAM_SECONDS + CLAIM_SECONDS { return .None }
+    let is_made_up = !strike.is_right || strike.stunt.replaces_hit()
+    if strike.kind != .Prompt || !is_made_up || since < 0.0 || since >= DREAM_SECONDS + CLAIM_SECONDS { return .None }
     .Some(since)
 }
 

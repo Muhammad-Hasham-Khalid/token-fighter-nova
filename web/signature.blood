@@ -40,7 +40,7 @@ priv fn signature(fighter: u64) -> Signature {
         8 => Signature { color: 0xf2ead2, first_word: "JAB!", last_word: "THE END!" }
         9 => Signature { color: 0xffe27a, first_word: "EN GARDE!", last_word: "BY DECREE!" }
         10 => Signature { color: 0xff7a2a, first_word: "LIFTOFF!", last_word: "TOUCHDOWN!" }
-        12 => Signature { color: 0x4cc78a, first_word: "HANDBAG!", last_word: "BULK ORDER!" }
+        12 => Signature { color: 0x4cc78a, first_word: "TOTE BAG!", last_word: "BULK ORDER!" }
         13 => Signature { color: 0xff5c93, first_word: "POWER PUNCH!", last_word: "UPPERCUT!" }
         _ => Signature { color: 0xd9b0ff, first_word: "POOF!", last_word: "PLOT TWIST!" }
     }

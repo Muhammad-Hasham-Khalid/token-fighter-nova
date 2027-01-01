@@ -158,9 +158,12 @@ pub fn Game.result_title(g: Game) -> str {
             if g.mode == .Watch { return "${engine.fighter(g.fighters[side]).name} WINS" }
             if side == 0 { "YOU WIN" } else { "COMPUTER WINS" }
         }
-        _ => "DRAW"
+        _ => if g.is_mirror() { "NOBODY WINS" } else { "DRAW" }
     }
 }
+
+/// Two builders against each other.
+priv fn Game.is_mirror(g: Game) -> bool { g.fighters[0] == BUILDER && g.fighters[1] == BUILDER }
 
 priv fn Game.has_draft(g: Game, side: u64) -> bool { g.scene is .Some(scene) && scene.report.is_draft[side] }
 
@@ -182,11 +185,12 @@ pub fn Game.draw_ending(g: Game, mut c: Canvas) {
         let x = if side == 0 { ENDING_X } else { WIDTH - ENDING_X }
         Sprite { action, clock: if action == .Idle { g.time } else { 10.0 }, x, ..g.sprite(side) }.draw(mut c)
         let voice = engine.persona(g.fighters[side])
-        let line = if has_won { voice.win_line.to_owned() } else if g.has_draft(side) { DRAFT_LINE.clone() } else { voice.lose_line.to_owned() }
-        draw_bubble(mut c, x, 258, line)
+        // A win in draft is the only kind of win that the builder ever talks about.
+        draw_bubble(mut c, x, 258, if has_won || g.has_draft(side) { voice.win_line.to_owned() } else { voice.lose_line.to_owned() })
     }
     c.shout(.Title, WIDTH / 2, 12, g.ending_reason(), DANGER)
     c.shout(.Shout, WIDTH / 2, 54, g.result_title(), WHITE)
+    if g.is_mirror() { c.shout(.Label, WIDTH / 2, 140, MIRROR_TEXT, GOLD) }
     g.draw_totals(mut c)
     g.draw_reward(mut c)
     let labels: [str; 2] = ["REMATCH", "MENU"]
